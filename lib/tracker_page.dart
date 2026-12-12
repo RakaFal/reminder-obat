@@ -19,21 +19,60 @@ class TrackerPage extends StatefulWidget {
 }
 
 class _TrackerPageState extends State<TrackerPage> {
+  late DateTime selectedDate;
+  late DateTime visibleMonth;
+
   @override
   void initState() {
     super.initState();
+
+    selectedDate = DateUtils.dateOnly(DateTime.now());
+
+    visibleMonth = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+    );
+
     _loadMedicines();
   }
 
-  int selectedDay = 2;
+  DateTime get _selectedCalendarDate => selectedDate;
 
-  DateTime get _selectedCalendarDate {
-    return DateTime(
-      2026,
-      11,
-      int.parse(days[selectedDay].$2),
+  List<DateTime> get weekDays {
+    final monday = selectedDate.subtract(
+      Duration(days: selectedDate.weekday - 1),
+    );
+
+    return List.generate(
+      7,
+      (index) => monday.add(Duration(days: index)),
     );
   }
+
+  static const List<String> weekdays = [
+    'Sen',
+    'Sel',
+    'Rab',
+    'Kam',
+    'Jum',
+    'Sab',
+    'Min',
+  ];
+
+  static const List<String> months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
 
   List<BarrierReport> _buildBarrierReports() {
     return schedules
@@ -52,15 +91,7 @@ class _TrackerPageState extends State<TrackerPage> {
         .toList();
   }
 
-  final List<(String, String)> days = [
-    ('Sen', '16'),
-    ('Sel', '17'),
-    ('Rab', '18'),
-    ('Kam', '19'),
-    ('Jum', '20'),
-    ('Sab', '21'),
-    ('Min', '22'),
-  ];
+  final List<(String, String)> days = [];
 
   final List<_MedicineSchedule> schedules = [];
 
@@ -130,7 +161,9 @@ class _TrackerPageState extends State<TrackerPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Tanggal dipilih, ${days[selectedDay].$2} November 2026',
+                'Tanggal dipilih, ${selectedDate.day} '
+                '${months[selectedDate.month - 1]} '
+                '${selectedDate.year}',
                 style: const TextStyle(
                   color: trackerDark,
                   fontSize: 12,
@@ -195,42 +228,22 @@ class _TrackerPageState extends State<TrackerPage> {
     return Column(
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(
-              onPressed: () {
-                _showMessage('Kalender bulan sebelumnya.');
-              },
-              icon: const Icon(Icons.chevron_left),
-              color: trackerGrey,
-            ),
-            const Text(
-              'November 2026',
-              style: TextStyle(
-                fontSize: 12,
-                color: trackerDark,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            IconButton(
-              onPressed: () {
-                _showMessage('Kalender bulan berikutnya.');
-              },
-              icon: const Icon(Icons.chevron_right),
-              color: trackerGrey,
-            ),
-          ],
-        ),
-        Row(
-          children: List.generate(days.length, (index) {
-            final selected = selectedDay == index;
+          children: List.generate(weekDays.length, (index) {
+            final date = weekDays[index];
+
+            final selected = DateUtils.isSameDay(
+              selectedDate,
+              date,
+            );
 
             return Expanded(
               child: GestureDetector(
                 onTap: () {
                   setState(() {
-                    selectedDay = index;
+                    selectedDate = date;
+                    visibleMonth = DateTime(date.year, date.month);
                   });
+                  _loadMedicines();
                 },
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -242,7 +255,7 @@ class _TrackerPageState extends State<TrackerPage> {
                   child: Column(
                     children: [
                       Text(
-                        days[index].$1,
+                        weekdays[date.weekday - 1],
                         style: TextStyle(
                           fontSize: 10,
                           color: selected ? Colors.white : trackerGrey,
@@ -250,7 +263,7 @@ class _TrackerPageState extends State<TrackerPage> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        days[index].$2,
+                        '${date.day}',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -626,13 +639,62 @@ class _TrackerPageState extends State<TrackerPage> {
       selectedReason = 'Obat tidak tersedia atau sulit diperoleh';
     }
 
-    setState(() {
-      schedule.status = result;
-      schedule.barrierReason = selectedReason;
+    try {
+      final now = DateTime.now();
 
-      schedule.barrierDate =
-          selectedReason == null ? null : _selectedCalendarDate;
-    });
+      final takenAt = result == 'Sudah diminum' ? now : null;
+
+      // Jika sudah ada catatan, perbarui.
+      if (schedule.intakeRecordId != null) {
+        final updated = await DatabaseHelper.instance.updateIntakeRecord(
+          id: schedule.intakeRecordId!,
+          medicineId: schedule.medicineId,
+          scheduledDate: selectedDate,
+          scheduledTime: schedule.time,
+          status: result,
+          recordedAt: now,
+          takenAt: takenAt,
+          barrierReason: selectedReason,
+        );
+
+        // Jika catatan lama tidak ditemukan, buat catatan baru.
+        if (!updated) {
+          await DatabaseHelper.instance.insertIntakeRecord(
+            medicineId: schedule.medicineId,
+            scheduledDate: selectedDate,
+            scheduledTime: schedule.time,
+            status: result,
+            recordedAt: now,
+            takenAt: takenAt,
+            barrierReason: selectedReason,
+          );
+        }
+      } else {
+        // Jika belum ada catatan, simpan data baru.
+        await DatabaseHelper.instance.insertIntakeRecord(
+          medicineId: schedule.medicineId,
+          scheduledDate: selectedDate,
+          scheduledTime: schedule.time,
+          status: result,
+          recordedAt: now,
+          takenAt: takenAt,
+          barrierReason: selectedReason,
+        );
+      }
+
+      if (!mounted) return;
+
+      // Ambil ulang data dari SQLite.
+      await _loadMedicines();
+
+      if (!mounted) return;
+
+      _showMessage('Catatan konsumsi berhasil disimpan.');
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage('Gagal menyimpan catatan: $e');
+    }
   }
 
   Future<String?> _chooseBarrierReason() async {
@@ -894,10 +956,28 @@ class _TrackerPageState extends State<TrackerPage> {
     try {
       final storedMedicines = await DatabaseHelper.instance.getAllMedicines();
 
+      final selectedDay = DateUtils.dateOnly(selectedDate);
+
+      final intakeRecords = await DatabaseHelper.instance.getIntakeRecords(
+        startDate: selectedDay,
+        endDate: selectedDay,
+      );
+
       if (!mounted) return;
 
+      // Siapkan catatan berdasarkan ID obat dan waktu.
+      final recordsByKey = <String, Map<String, Object?>>{};
+
+      for (final record in intakeRecords) {
+        final medicineId = record['medicine_id'];
+        final time = record['scheduled_time'];
+
+        if (medicineId is int && time is String) {
+          recordsByKey['$medicineId|$time'] = record;
+        }
+      }
+
       final now = DateTime.now();
-      final today = DateUtils.dateOnly(now);
 
       final loadedMedicines = <_MedicineItem>[];
       final loadedSchedules = <_MedicineSchedule>[];
@@ -911,45 +991,65 @@ class _TrackerPageState extends State<TrackerPage> {
           ),
         );
 
-        // Periksa periode aktif obat.
+        if (medicine.id == null) continue;
+
+        // Periksa periode aktif obat berdasarkan tanggal terpilih.
         if (medicine.startDate != null &&
-            today.isBefore(DateUtils.dateOnly(medicine.startDate!))) {
+            selectedDay.isBefore(
+              DateUtils.dateOnly(medicine.startDate!),
+            )) {
           continue;
         }
 
         if (!medicine.ongoing &&
             medicine.endDate != null &&
-            today.isAfter(DateUtils.dateOnly(medicine.endDate!))) {
+            selectedDay.isAfter(
+              DateUtils.dateOnly(medicine.endDate!),
+            )) {
           continue;
         }
 
-        // Bangun jadwal dari database.
         for (final time in medicine.schedules) {
+          final formattedTime = _formatMedicineTime(time);
+
           final scheduledDateTime = DateTime(
-            now.year,
-            now.month,
-            now.day,
+            selectedDay.year,
+            selectedDay.month,
+            selectedDay.day,
             time.hour,
             time.minute,
           );
 
+          final record = recordsByKey['${medicine.id}|$formattedTime'];
+
+          final barrierReason = record?['barrier_reason'] as String?;
+
           loadedSchedules.add(
             _MedicineSchedule(
-              time: _formatMedicineTime(time),
+              medicineId: medicine.id!,
+              intakeRecordId: record?['id'] as int?,
+              time: formattedTime,
               name: medicine.name,
               dose: medicine.strength.isEmpty
                   ? medicine.doseSummary
                   : medicine.strength,
               detail: '${medicine.doseSummary} · ${medicine.rule}',
               future: scheduledDateTime.isAfter(now),
+              status: record?['status'] as String? ?? 'Belum dicatat',
+              barrierReason: barrierReason,
+              barrierDate: barrierReason == null ? null : selectedDay,
             ),
           );
         }
       }
 
       loadedSchedules.sort(
-        (a, b) => _timeToMinutes(a.time).compareTo(_timeToMinutes(b.time)),
+        (a, b) => _timeToMinutes(a.time).compareTo(
+          _timeToMinutes(b.time),
+        ),
       );
+
+      if (!mounted) return;
 
       setState(() {
         medicines
@@ -1085,21 +1185,28 @@ class _TrackerPageState extends State<TrackerPage> {
 
 class _MedicineSchedule {
   _MedicineSchedule({
+    required this.medicineId,
     required this.time,
     required this.name,
     required this.dose,
     required this.detail,
+    this.intakeRecordId,
     this.future = false,
+    this.status = 'Belum dicatat',
+    this.barrierReason,
+    this.barrierDate,
   });
 
+  final int medicineId;
   final String time;
   final String name;
   final String dose;
   final String detail;
   final bool future;
 
-  String status = 'Belum dicatat';
+  final int? intakeRecordId;
 
+  String status;
   String? barrierReason;
   DateTime? barrierDate;
 }
