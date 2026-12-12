@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'database/database_helper.dart';
+import 'services/notification_service.dart';
 import 'search_medicine_page.dart';
 import 'models/medicine_model.dart';
 import 'medicine_detail_page.dart';
@@ -955,9 +956,17 @@ class _TrackerPageState extends State<TrackerPage> {
     if (!mounted) return;
 
     if (result == 'deleted') {
-      _showMessage('Obat dan riwayat terkait berhasil dihapus.');
+      _showMessage(
+        'Obat dan riwayat terkait berhasil dihapus.',
+      );
+    } else if (result == 'deleted_sync_failed') {
+      _showMessage(
+        'Obat terhapus, tetapi sinkronisasi notifikasi gagal.',
+      );
     } else if (result == 'updated') {
-      _showMessage('Detail obat berhasil diperbarui.');
+      _showMessage(
+        'Detail obat berhasil diperbarui.',
+      );
     }
   }
 
@@ -1113,7 +1122,6 @@ class _TrackerPageState extends State<TrackerPage> {
     if (result == null || !mounted) return;
 
     try {
-      // Periksa obat yang sudah tersimpan di database.
       final storedMedicines = await DatabaseHelper.instance.getAllMedicines();
 
       if (!mounted) return;
@@ -1127,17 +1135,44 @@ class _TrackerPageState extends State<TrackerPage> {
         return;
       }
 
-      // Simpan obat beserta jadwal ke SQLite.
+      // 1. Simpan obat ke SQLite.
       await DatabaseHelper.instance.insertMedicine(result);
 
       if (!mounted) return;
 
-      // Muat ulang data dari database ke Tracker.
+      // 2. Perbarui tampilan Tracker.
       await _loadMedicines();
 
       if (!mounted) return;
 
-      _showMessage('Obat berhasil disimpan.');
+      // 3. Atur izin dan sinkronisasi notifikasi.
+      bool permissionGranted = true;
+
+      try {
+        if (result.reminderEnabled) {
+          permissionGranted =
+              await NotificationService.instance.requestPermission();
+        }
+
+        await NotificationService.instance.refreshNotifications();
+      } catch (e) {
+        debugPrint('Notification sync failed: $e');
+
+        _showMessage(
+          'Obat tersimpan, tetapi pengingat gagal dijadwalkan.',
+        );
+        return;
+      }
+
+      if (!mounted) return;
+
+      if (result.reminderEnabled && !permissionGranted) {
+        _showMessage(
+          'Obat tersimpan. Aktifkan izin notifikasi di Pengaturan iPhone.',
+        );
+      } else {
+        _showMessage('Obat dan pengingat berhasil disimpan.');
+      }
     } catch (e) {
       if (!mounted) return;
 

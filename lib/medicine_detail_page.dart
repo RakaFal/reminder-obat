@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'models/medicine_model.dart';
 import 'add_medicine_detail_page.dart';
 import 'database/database_helper.dart';
+import 'services/notification_service.dart';
 
 const Color detailBlue = Color(0xFF399BE8);
 const Color detailDark = Color(0xFF35464B);
@@ -432,6 +433,7 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
     if (result == null || !mounted) return;
 
     try {
+      // 1. Update data obat di SQLite.
       final success = await DatabaseHelper.instance.updateMedicine(result);
 
       if (!mounted) return;
@@ -445,6 +447,22 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
         return;
       }
 
+      // 2. Perbarui jadwal notifikasi.
+      try {
+        final count = await NotificationService.instance.refreshNotifications();
+
+        debugPrint(
+          'Notification sync completed: $count scheduled',
+        );
+      } catch (notificationError) {
+        debugPrint(
+          'Notification update failed: $notificationError',
+        );
+      }
+
+      if (!mounted) return;
+
+      // 3. Kembali ke Tracker dan refresh datanya.
       Navigator.pop(context, 'updated');
     } catch (e) {
       if (!mounted) return;
@@ -504,6 +522,7 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
     if (confirmation != true || !mounted) return;
 
     try {
+      // 1. Hapus obat dari SQLite.
       final deleted = await DatabaseHelper.instance.deleteMedicine(id);
 
       if (!mounted) return;
@@ -517,7 +536,27 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
         return;
       }
 
-      Navigator.pop(context, 'deleted');
+      // 2. Sinkronisasi ulang notifikasi.
+      bool notificationSyncSuccess = true;
+
+      try {
+        final count = await NotificationService.instance.refreshNotifications();
+
+        debugPrint(
+          'Notification sync completed: $count scheduled',
+        );
+      } catch (e) {
+        notificationSyncSuccess = false;
+        debugPrint('Notification sync failed: $e');
+      }
+
+      if (!mounted) return;
+
+      // 3. Kembali ke Tracker.
+      Navigator.pop(
+        context,
+        notificationSyncSuccess ? 'deleted' : 'deleted_sync_failed',
+      );
     } catch (e) {
       if (!mounted) return;
 

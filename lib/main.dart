@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 import 'tracker_page.dart';
+import 'services/notification_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await NotificationService.instance.initialize();
+  } catch (e) {
+    debugPrint('Notification initialization failed: $e');
+  }
+
   runApp(const ReminderObatApp());
 }
 
@@ -39,7 +48,49 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
+    _syncNotifications();
+  }
+
+  bool _isSyncingNotifications = false;
+
+  Future<void> _syncNotifications() async {
+    if (_isSyncingNotifications) return;
+
+    _isSyncingNotifications = true;
+
+    try {
+      final count = await NotificationService.instance.refreshNotifications();
+
+      debugPrint(
+        'Notification sync completed: $count scheduled',
+      );
+    } catch (e) {
+      debugPrint('Notification sync failed: $e');
+    } finally {
+      _isSyncingNotifications = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncNotifications();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   int selectedIndex = 0;
   bool showNotification = true;
 
