@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'search_medicine_page.dart';
 import 'models/medicine_model.dart';
 import 'medicine_detail_page.dart';
+import 'medicine_history_page.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
 const Color trackerDark = Color(0xFF35464B);
@@ -87,24 +88,7 @@ class _TrackerPageState extends State<TrackerPage> {
     ),
   ];
 
-  final List<_MedicineItem> medicines = [
-    _MedicineItem(
-      name: 'Obat Contoh A',
-      schedule: '1 tablet · 08.00, 20.00',
-    ),
-    _MedicineItem(
-      name: 'Obat Contoh B',
-      schedule: '1 kapsul · 12.00',
-    ),
-    _MedicineItem(
-      name: 'Obat Contoh C',
-      schedule: '1 sendok takar · 21.00',
-    ),
-    _MedicineItem(
-      name: 'hihu',
-      schedule: '3 semprotan · 01.04, 03.12, 04.03, 05.12, 21.54',
-    ),
-  ];
+  final List<_MedicineItem> medicines = [];
 
   List<_MedicineSchedule> get dueSchedules =>
       schedules.where((item) => !item.future).toList();
@@ -695,6 +679,7 @@ class _TrackerPageState extends State<TrackerPage> {
             Icons.history,
             'Riwayat Minum Obat',
             'Lihat catatan per minggu atau kalender',
+            onTap: _openMedicineHistory,
           ),
           const Divider(height: 1, indent: 50),
           _menuItem(
@@ -716,8 +701,9 @@ class _TrackerPageState extends State<TrackerPage> {
   Widget _menuItem(
     IconData icon,
     String title,
-    String subtitle,
-  ) {
+    String subtitle, {
+    VoidCallback? onTap,
+  }) {
     return ListTile(
       leading: Container(
         width: 35,
@@ -752,9 +738,10 @@ class _TrackerPageState extends State<TrackerPage> {
         size: 18,
         color: trackerGrey,
       ),
-      onTap: () {
-        _showMessage('$title akan dikembangkan.');
-      },
+      onTap: onTap ??
+          () {
+            _showMessage('$title akan dikembangkan.');
+          },
     );
   }
 
@@ -806,20 +793,11 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   void _openMedicineDetail(_MedicineItem medicine) {
-    final detail = medicine.data;
-
-    if (detail == null) {
-      _showMessage(
-        'Detail obat ini belum memiliki informasi lengkap.',
-      );
-      return;
-    }
-
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => MedicineDetailPage(
-          medicine: detail,
+          medicine: medicine.data,
         ),
       ),
     );
@@ -913,6 +891,22 @@ class _TrackerPageState extends State<TrackerPage> {
       ),
     );
   }
+
+  void _openMedicineHistory() {
+    final historyMedicines = medicines
+        .map((medicine) => medicine.data)
+        .whereType<MedicineModel>()
+        .toList();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MedicineHistoryPage(
+          medicines: historyMedicines,
+        ),
+      ),
+    );
+  }
 }
 
 class _MedicineSchedule {
@@ -938,10 +932,10 @@ class _MedicineItem {
   _MedicineItem({
     required this.name,
     required this.schedule,
-    this.data,
+    required this.data,
   });
 
   final String name;
   final String schedule;
-  final MedicineModel? data;
+  final MedicineModel data;
 }

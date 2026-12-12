@@ -1,0 +1,1018 @@
+import 'package:flutter/material.dart';
+import 'models/medicine_model.dart';
+
+const Color historyBlue = Color(0xFF399BE8);
+const Color historyDark = Color(0xFF35464B);
+const Color historyGrey = Color(0xFF929B9E);
+
+class MedicineHistoryPage extends StatefulWidget {
+  final List<MedicineModel> medicines;
+
+  const MedicineHistoryPage({
+    super.key,
+    required this.medicines,
+  });
+
+  @override
+  State<MedicineHistoryPage> createState() => _MedicineHistoryPageState();
+}
+
+class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
+  late DateTime selectedDate;
+  late DateTime visibleMonth;
+
+  bool calendarView = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    selectedDate = DateUtils.dateOnly(DateTime.now());
+    visibleMonth = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+    );
+  }
+
+  DateTime get weekStart {
+    return selectedDate.subtract(
+      Duration(days: selectedDate.weekday - 1),
+    );
+  }
+
+  DateTime get weekEnd {
+    return weekStart.add(const Duration(days: 6));
+  }
+
+  DateTime get monthStart {
+    return DateTime(visibleMonth.year, visibleMonth.month, 1);
+  }
+
+  static const List<String> months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  static const List<String> weekdays = [
+    'Sen',
+    'Sel',
+    'Rab',
+    'Kam',
+    'Jum',
+    'Sab',
+    'Min',
+  ];
+
+  String formatDate(DateTime date) {
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  String formatShortDate(DateTime date) {
+    return '${date.day} ${months[date.month - 1]}';
+  }
+
+  String formatTime(TimeOfDay time) {
+    return '${time.hour.toString().padLeft(2, '0')}.'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  bool _isActiveOn(MedicineModel medicine, DateTime date) {
+    final day = DateUtils.dateOnly(date);
+
+    if (medicine.startDate != null) {
+      final start = DateUtils.dateOnly(medicine.startDate!);
+
+      if (day.isBefore(start)) return false;
+    }
+
+    if (!medicine.ongoing && medicine.endDate != null) {
+      final end = DateUtils.dateOnly(medicine.endDate!);
+
+      if (day.isAfter(end)) return false;
+    }
+
+    return true;
+  }
+
+  List<_HistorySchedule> schedulesForDate(DateTime date) {
+    final result = <_HistorySchedule>[];
+
+    for (final medicine in widget.medicines) {
+      if (!_isActiveOn(medicine, date)) continue;
+
+      for (final time in medicine.schedules) {
+        final scheduledDateTime = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          time.hour,
+          time.minute,
+        );
+
+        final status = scheduledDateTime.isAfter(DateTime.now())
+            ? 'Terjadwal'
+            : 'Belum dicatat';
+
+        result.add(
+          _HistorySchedule(
+            date: date,
+            time: time,
+            medicineName: medicine.name,
+            status: status,
+          ),
+        );
+      }
+    }
+
+    result.sort(
+      (a, b) {
+        final first = a.time.hour * 60 + a.time.minute;
+        final second = b.time.hour * 60 + b.time.minute;
+
+        return first.compareTo(second);
+      },
+    );
+
+    return result;
+  }
+
+  List<_HistorySchedule> schedulesBetween(
+    DateTime start,
+    DateTime end,
+  ) {
+    final result = <_HistorySchedule>[];
+
+    for (DateTime date = DateUtils.dateOnly(start);
+        !date.isAfter(DateUtils.dateOnly(end));
+        date = date.add(const Duration(days: 1))) {
+      result.addAll(schedulesForDate(date));
+    }
+
+    return result;
+  }
+
+  List<_HistorySchedule> get periodSchedules {
+    if (calendarView) {
+      final end = DateTime(
+        visibleMonth.year,
+        visibleMonth.month + 1,
+        0,
+      );
+
+      return schedulesBetween(monthStart, end);
+    }
+
+    return schedulesBetween(weekStart, weekEnd);
+  }
+
+  List<_HistorySchedule> get dueSchedules {
+    return periodSchedules.where((item) => item.status != 'Terjadwal').toList();
+  }
+
+  int get completed => 0;
+  int get notTaken => 0;
+  int get unavailable => 0;
+
+  int get unrecorded => dueSchedules.length;
+
+  void _changePeriod(int direction) {
+    setState(() {
+      if (calendarView) {
+        visibleMonth = DateTime(
+          visibleMonth.year,
+          visibleMonth.month + direction,
+        );
+
+        selectedDate = DateTime(
+          visibleMonth.year,
+          visibleMonth.month,
+          1,
+        );
+      } else {
+        selectedDate = selectedDate.add(
+          Duration(days: direction * 7),
+        );
+
+        visibleMonth = DateTime(
+          selectedDate.year,
+          selectedDate.month,
+        );
+      }
+    });
+  }
+
+  void _selectView(bool calendar) {
+    setState(() {
+      calendarView = calendar;
+
+      visibleMonth = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+      );
+    });
+  }
+
+  // HEADER PERIODE
+
+  Widget _buildPeriodHeader() {
+    final title = calendarView
+        ? months[visibleMonth.month - 1] + ' ${visibleMonth.year}'
+        : '${formatShortDate(weekStart)} – '
+            '${formatShortDate(weekEnd)} '
+            '${weekEnd.year}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Minggu Kalender',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: historyDark,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            _viewButton(
+              'Mingguan',
+              !calendarView,
+              () => _selectView(false),
+            ),
+            const SizedBox(width: 5),
+            _viewButton(
+              'Kalender',
+              calendarView,
+              () => _selectView(true),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => _changePeriod(-1),
+              icon: const Icon(Icons.chevron_left),
+              color: historyGrey,
+              visualDensity: VisualDensity.compact,
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: historyDark,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => _changePeriod(1),
+              icon: const Icon(Icons.chevron_right),
+              color: historyGrey,
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _viewButton(
+    String title,
+    bool selected,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFEAF3FF) : Colors.white,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: selected ? historyBlue : const Color(0xFFE5E9EC),
+          ),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 10,
+            color: selected ? historyBlue : historyGrey,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // RINGKASAN
+
+  Widget _buildSummary() {
+    final total = dueSchedules.length;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE9EDF0),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$completed',
+                style: const TextStyle(
+                  fontSize: 22,
+                  color: historyDark,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                ' dari $total',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: historyGrey,
+                ),
+              ),
+            ],
+          ),
+          const Text(
+            'jadwal tercatat sudah diminum',
+            style: TextStyle(
+              fontSize: 11,
+              color: historyDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            calendarView
+                ? 'Jadwal bulan ini yang waktunya sudah tiba'
+                : 'Jadwal minggu ini yang waktunya sudah tiba',
+            style: const TextStyle(
+              fontSize: 10,
+              color: historyGrey,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              _summaryItem(
+                Icons.check_circle_outline,
+                'Sudah diminum',
+                completed,
+                Colors.green,
+              ),
+              _summaryItem(
+                Icons.remove_circle_outline,
+                'Belum diminum',
+                notTaken,
+                historyGrey,
+              ),
+              _summaryItem(
+                Icons.warning_amber_outlined,
+                'Tidak tersedia',
+                unavailable,
+                Colors.orange,
+              ),
+              _summaryItem(
+                Icons.circle_outlined,
+                'Belum dicatat',
+                unrecorded,
+                historyGrey,
+              ),
+            ],
+          ),
+          if (total > 0) ...[
+            const SizedBox(height: 13),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E9),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.orange,
+                    size: 16,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Sebagian jadwal belum dicatat, sehingga '
+                      'ringkasan ini belum menggambarkan '
+                      'seluruh periode.',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: historyDark,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryItem(
+    IconData icon,
+    String label,
+    int value,
+    Color color,
+  ) {
+    return SizedBox(
+      width: 142,
+      child: Row(
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 9,
+                color: historyDark,
+              ),
+            ),
+          ),
+          Text(
+            '$value',
+            style: const TextStyle(
+              fontSize: 10,
+              color: historyDark,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // LEGENDA STATUS
+
+  Widget _buildLegend() {
+    return Wrap(
+      spacing: 13,
+      runSpacing: 9,
+      children: [
+        _legendItem(
+          Icons.check_circle,
+          'Sudah diminum',
+          Colors.green,
+        ),
+        _legendItem(
+          Icons.remove_circle,
+          'Belum diminum',
+          historyGrey,
+        ),
+        _legendItem(
+          Icons.warning,
+          'Obat tidak tersedia',
+          Colors.orange,
+        ),
+        _legendItem(
+          Icons.circle_outlined,
+          'Belum dicatat',
+          historyGrey,
+        ),
+      ],
+    );
+  }
+
+  Widget _legendItem(
+    IconData icon,
+    String label,
+    Color color,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 9,
+            color: historyGrey,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // RIWAYAT MINGGUAN
+
+  Widget _buildWeeklyView() {
+    final dates = List.generate(
+      7,
+      (index) => weekStart.add(Duration(days: index)),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...dates.map((date) {
+          final items = schedulesForDate(date);
+
+          return _buildDaySection(date, items);
+        }),
+      ],
+    );
+  }
+
+  Widget _buildDaySection(
+    DateTime date,
+    List<_HistorySchedule> items,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 17),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _dayHeading(date),
+            style: const TextStyle(
+              fontSize: 12,
+              color: historyDark,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Tidak ada jadwal obat.',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: historyGrey,
+                ),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: const Color(0xFFE9EDF0),
+                ),
+              ),
+              child: Column(
+                children: List.generate(items.length, (index) {
+                  return Column(
+                    children: [
+                      _buildHistoryRow(items[index]),
+                      if (index != items.length - 1)
+                        const Divider(
+                          height: 1,
+                          indent: 12,
+                          endIndent: 12,
+                          color: Color(0xFFE9EDF0),
+                        ),
+                    ],
+                  );
+                }),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _dayHeading(DateTime date) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = today.subtract(const Duration(days: 1));
+    final tomorrow = today.add(const Duration(days: 1));
+
+    if (DateUtils.isSameDay(date, today)) {
+      return 'Hari ini - ${formatDate(date)}';
+    }
+
+    if (DateUtils.isSameDay(date, yesterday)) {
+      return 'Kemarin - ${weekdays[date.weekday - 1]}, '
+          '${formatDate(date)}';
+    }
+
+    if (DateUtils.isSameDay(date, tomorrow)) {
+      return 'Besok - ${weekdays[date.weekday - 1]}, '
+          '${formatDate(date)}';
+    }
+
+    return '${weekdays[date.weekday - 1]}, ${formatDate(date)}';
+  }
+
+  // BARIS RIWAYAT
+
+  Widget _buildHistoryRow(_HistorySchedule item) {
+    final color = _statusColor(item.status);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 12,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 48,
+            child: Text(
+              formatTime(item.time),
+              style: const TextStyle(
+                fontSize: 11,
+                color: historyDark,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              item.medicineName,
+              style: const TextStyle(
+                fontSize: 11,
+                color: historyDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          _statusChip(item.status, color),
+        ],
+      ),
+    );
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'Sudah diminum':
+        return Colors.green;
+      case 'Belum diminum':
+        return Colors.orange;
+      case 'Tidak tersedia':
+        return Colors.red;
+      case 'Terjadwal':
+        return historyBlue;
+      default:
+        return historyGrey;
+    }
+  }
+
+  Widget _statusChip(String status, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 7,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            status == 'Sudah diminum'
+                ? Icons.check_circle_outline
+                : status == 'Belum diminum'
+                    ? Icons.remove_circle_outline
+                    : status == 'Tidak tersedia'
+                        ? Icons.warning_amber_outlined
+                        : status == 'Terjadwal'
+                            ? Icons.access_time
+                            : Icons.circle_outlined,
+            size: 10,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            status,
+            style: TextStyle(
+              fontSize: 9,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // KALENDER BULANAN
+
+  Widget _buildCalendarView() {
+    final firstDay = monthStart;
+    final offset = firstDay.weekday - 1;
+
+    final dates = List.generate(
+      42,
+      (index) => firstDay.subtract(
+        Duration(days: offset - index),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: weekdays.map((day) {
+            return Expanded(
+              child: Center(
+                child: Text(
+                  day,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: historyGrey,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 10),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: dates.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            childAspectRatio: 0.85,
+          ),
+          itemBuilder: (context, index) {
+            final date = dates[index];
+
+            final sameMonth = date.month == visibleMonth.month &&
+                date.year == visibleMonth.year;
+
+            final selected = DateUtils.isSameDay(date, selectedDate);
+
+            final items = schedulesForDate(date);
+
+            return GestureDetector(
+              onTap: sameMonth
+                  ? () {
+                      setState(() {
+                        selectedDate = date;
+                      });
+                    }
+                  : null,
+              child: Container(
+                margin: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: selected ? historyBlue : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${date.day}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: !sameMonth
+                            ? const Color(0xFFD5DADD)
+                            : selected
+                                ? Colors.white
+                                : historyDark,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    if (items.isNotEmpty)
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected ? Colors.white : historyBlue,
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 5),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 15),
+        _buildLegend(),
+        const SizedBox(height: 22),
+        _buildDaySection(
+          selectedDate,
+          schedulesForDate(selectedDate),
+        ),
+      ],
+    );
+  }
+
+  // MENU LANJUTAN
+
+  Widget _buildRelatedMenu() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: const Color(0xFFE9EDF0),
+        ),
+      ),
+      child: Column(
+        children: [
+          _relatedItem(
+            Icons.assignment_outlined,
+            'Ringkasan Mingguan',
+            'Refleksi dan rencana minggu depan',
+          ),
+          const Divider(height: 1, indent: 48),
+          _relatedItem(
+            Icons.bar_chart,
+            'Pola Kendala',
+            'Kendala yang Anda laporkan',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _relatedItem(
+    IconData icon,
+    String title,
+    String subtitle,
+  ) {
+    return ListTile(
+      leading: Icon(
+        icon,
+        color: historyBlue,
+        size: 21,
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: historyDark,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(
+          color: historyGrey,
+          fontSize: 9,
+        ),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right,
+        size: 17,
+        color: historyGrey,
+      ),
+      onTap: () {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$title akan dibuat pada tahap berikutnya.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      },
+    );
+  }
+
+  // TAMPILAN UTAMA
+
+  Widget _buildEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(25),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE9EDF0),
+        ),
+      ),
+      child: const Column(
+        children: [
+          Icon(
+            Icons.medication_outlined,
+            size: 38,
+            color: historyGrey,
+          ),
+          SizedBox(height: 12),
+          Text(
+            'Belum ada riwayat obat',
+            style: TextStyle(
+              color: historyDark,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Tambahkan obat melalui Tracker Minum Obat '
+            'untuk melihat jadwal di sini.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: historyGrey,
+              fontSize: 11,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(
+            Icons.arrow_back,
+            color: historyDark,
+          ),
+        ),
+        title: const Text(
+          'Riwayat Minum Obat',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: historyDark,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(15, 14, 15, 25),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildPeriodHeader(),
+              const SizedBox(height: 12),
+              _buildSummary(),
+              const SizedBox(height: 20),
+              if (widget.medicines.isEmpty)
+                _buildEmptyState()
+              else if (calendarView)
+                _buildCalendarView()
+              else
+                _buildWeeklyView(),
+              const SizedBox(height: 15),
+              _buildRelatedMenu(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistorySchedule {
+  final DateTime date;
+  final TimeOfDay time;
+  final String medicineName;
+  final String status;
+
+  const _HistorySchedule({
+    required this.date,
+    required this.time,
+    required this.medicineName,
+    required this.status,
+  });
+}
