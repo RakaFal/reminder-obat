@@ -36,8 +36,6 @@ class _TrackerPageState extends State<TrackerPage> {
     _loadMedicines();
   }
 
-  DateTime get _selectedCalendarDate => selectedDate;
-
   List<DateTime> get weekDays {
     final monday = selectedDate.subtract(
       Duration(days: selectedDate.weekday - 1),
@@ -775,8 +773,7 @@ class _TrackerPageState extends State<TrackerPage> {
       context,
       MaterialPageRoute(
         builder: (context) => BarrierPatternPage(
-          reports: _buildBarrierReports(),
-          referenceDate: _selectedCalendarDate,
+          referenceDate: selectedDate,
         ),
       ),
     );
