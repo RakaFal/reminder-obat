@@ -3,6 +3,7 @@ import 'search_medicine_page.dart';
 import 'models/medicine_model.dart';
 import 'medicine_detail_page.dart';
 import 'medicine_history_page.dart';
+import 'weekly_summary_page.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
 const Color trackerDark = Color(0xFF35464B);
@@ -686,6 +687,7 @@ class _TrackerPageState extends State<TrackerPage> {
             Icons.assignment_outlined,
             'Ringkasan Mingguan',
             'Refleksi dan rencana minggu depan',
+            onTap: _openWeeklySummary,
           ),
           const Divider(height: 1, indent: 50),
           _menuItem(
@@ -862,6 +864,35 @@ class _TrackerPageState extends State<TrackerPage> {
     final minute = int.tryParse(parts[1]) ?? 0;
 
     return hour * 60 + minute;
+  }
+
+  Future<void> _openWeeklySummary() async {
+    final summaryMedicines = medicines
+        .map((medicine) => medicine.data)
+        .whereType<MedicineModel>()
+        .toList();
+
+    final today = DateUtils.dateOnly(DateTime.now());
+
+    final monday = today.subtract(
+      Duration(days: today.weekday - 1),
+    );
+
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => WeeklySummaryPage(
+          medicines: summaryMedicines,
+          weekStart: monday,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      _showMessage(
+        'Pilihan "$result" tersimpan pada sesi ini.',
+      );
+    }
   }
 
   // KOMPONEN UMUM
