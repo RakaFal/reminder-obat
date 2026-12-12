@@ -7,30 +7,29 @@ const Color appDark = Color(0xFF35464B);
 const Color appGrey = Color(0xFF929B9E);
 
 class AddMedicineDetailPage extends StatefulWidget {
-  final String initialName;
-  final String initialStrength;
+  final String? initialName;
+  final String? initialStrength;
 
   const AddMedicineDetailPage({
     super.key,
-    this.initialName = '',
-    this.initialStrength = '',
+    this.initialName,
+    this.initialStrength,
   });
 
   @override
-  State<AddMedicineDetailPage> createState() =>
-      _AddMedicineDetailPageState();
+  State<AddMedicineDetailPage> createState() => _AddMedicineDetailPageState();
 }
 
 class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
   final nameController = TextEditingController();
   final strengthController = TextEditingController();
 
-    @override
+  @override
   void initState() {
     super.initState();
 
-    nameController.text = widget.initialName;
-    strengthController.text = widget.initialStrength;
+    nameController.text = widget.initialName ?? '';
+    strengthController.text = widget.initialStrength ?? '';
   }
 
   String doseQuantity = '3';
@@ -1369,7 +1368,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
 
   // LANJUT
 
-  Future<void> _continue() async {
+  void _continue() {
     final name = nameController.text.trim();
 
     if (name.isEmpty) {
@@ -1384,7 +1383,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
     if (schedules.any((time) => time == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Lengkapi seluruh jadwal waktu minum obat.'),
+          content: Text('Lengkapi seluruh waktu minum obat.'),
         ),
       );
       return;
@@ -1395,28 +1394,17 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
       strength: strengthController.text.trim(),
       doseQuantity: doseQuantity,
       doseUnit: doseUnit,
+      rule: ruleSummary,
       startDate: startDate,
       endDate: endDate,
       ongoing: ongoing,
-      frequency: frequency,
-      rule: ruleSummary,
-      schedules: schedules.whereType<TimeOfDay>().toList(),
       reminderEnabled: reminderEnabled,
-      reminderModes: reminderModes.take(frequency).toList(),
+      frequency: frequency,
+      schedules: schedules.whereType<TimeOfDay>().toList(),
+      reminderModes: List<String>.from(reminderModes),
     );
 
-    final result = await Navigator.push<MedicineModel>(
-      context,
-      MaterialPageRoute<MedicineModel>(
-        builder: (context) => ScheduleReviewPage(
-          medicine: medicine,
-        ),
-      ),
-    );
-
-    if (result != null && mounted) {
-      Navigator.pop<MedicineModel>(context, result);
-    }
+    Navigator.pop(context, medicine);
   }
 }
 
