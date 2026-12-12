@@ -842,44 +842,47 @@ class _TrackerPageState extends State<TrackerPage> {
     String subtitle, {
     VoidCallback? onTap,
   }) {
-    return ListTile(
-      leading: Container(
-        width: 35,
-        height: 35,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEAF5FF),
-          borderRadius: BorderRadius.circular(10),
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        leading: Container(
+          width: 35,
+          height: 35,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF5FF),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            icon,
+            color: trackerBlue,
+            size: 19,
+          ),
         ),
-        child: Icon(
-          icon,
-          color: trackerBlue,
-          size: 19,
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: trackerDark,
+          ),
         ),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: trackerDark,
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(
+            fontSize: 9,
+            color: trackerGrey,
+          ),
         ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(
-          fontSize: 9,
+        trailing: const Icon(
+          Icons.chevron_right,
+          size: 18,
           color: trackerGrey,
         ),
+        onTap: onTap ??
+            () {
+              _showMessage('$title akan dikembangkan.');
+            },
       ),
-      trailing: const Icon(
-        Icons.chevron_right,
-        size: 18,
-        color: trackerGrey,
-      ),
-      onTap: onTap ??
-          () {
-            _showMessage('$title akan dikembangkan.');
-          },
     );
   }
 
@@ -894,29 +897,32 @@ class _TrackerPageState extends State<TrackerPage> {
 
           return Column(
             children: [
-              ListTile(
-                dense: true,
-                title: Text(
-                  medicine.name,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: trackerDark,
+              Material(
+                color: Colors.transparent,
+                child: ListTile(
+                  dense: true,
+                  title: Text(
+                    medicine.name,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: trackerDark,
+                    ),
                   ),
-                ),
-                subtitle: Text(
-                  medicine.schedule,
-                  style: const TextStyle(
-                    fontSize: 10,
+                  subtitle: Text(
+                    medicine.schedule,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: trackerGrey,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    size: 18,
                     color: trackerGrey,
                   ),
+                  onTap: () => _openMedicineDetail(medicine),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: trackerGrey,
-                ),
-                onTap: () => _openMedicineDetail(medicine),
               ),
               if (index != medicines.length - 1)
                 const Divider(
@@ -930,8 +936,10 @@ class _TrackerPageState extends State<TrackerPage> {
     );
   }
 
-  void _openMedicineDetail(_MedicineItem medicine) {
-    Navigator.push(
+  Future<void> _openMedicineDetail(
+    _MedicineItem medicine,
+  ) async {
+    final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
         builder: (context) => MedicineDetailPage(
@@ -939,6 +947,18 @@ class _TrackerPageState extends State<TrackerPage> {
         ),
       ),
     );
+
+    if (!mounted || result == null) return;
+
+    await _loadMedicines();
+
+    if (!mounted) return;
+
+    if (result == 'deleted') {
+      _showMessage('Obat dan riwayat terkait berhasil dihapus.');
+    } else if (result == 'updated') {
+      _showMessage('Detail obat berhasil diperbarui.');
+    }
   }
 
   void _openMedicineHistory() {

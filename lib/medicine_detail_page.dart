@@ -1,17 +1,32 @@
 import 'package:flutter/material.dart';
 import 'models/medicine_model.dart';
+import 'add_medicine_detail_page.dart';
+import 'database/database_helper.dart';
 
 const Color detailBlue = Color(0xFF399BE8);
 const Color detailDark = Color(0xFF35464B);
 const Color detailGrey = Color(0xFF929B9E);
 
-class MedicineDetailPage extends StatelessWidget {
+class MedicineDetailPage extends StatefulWidget {
   final MedicineModel medicine;
 
   const MedicineDetailPage({
     super.key,
     required this.medicine,
   });
+
+  @override
+  State<MedicineDetailPage> createState() => _MedicineDetailPageState();
+}
+
+class _MedicineDetailPageState extends State<MedicineDetailPage> {
+  late MedicineModel medicine;
+
+  @override
+  void initState() {
+    super.initState();
+    medicine = widget.medicine;
+  }
 
   String _formatTime(TimeOfDay time) {
     return '${time.hour.toString().padLeft(2, '0')}.'
@@ -395,6 +410,125 @@ class MedicineDetailPage extends StatelessWidget {
     );
   }
 
+  Future<void> _editMedicine() async {
+    if (medicine.id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ID obat tidak ditemukan.'),
+        ),
+      );
+      return;
+    }
+
+    final result = await Navigator.push<MedicineModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddMedicineDetailPage(
+          initialMedicine: medicine,
+        ),
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    try {
+      final success = await DatabaseHelper.instance.updateMedicine(result);
+
+      if (!mounted) return;
+
+      if (!success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Obat gagal diperbarui.'),
+          ),
+        );
+        return;
+      }
+
+      Navigator.pop(context, 'updated');
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui obat: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteMedicine() async {
+    final id = medicine.id;
+
+    if (id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ID obat tidak ditemukan.'),
+        ),
+      );
+      return;
+    }
+
+    final confirmation = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus Obat?'),
+          content: Text(
+            'Obat ${medicine.name} akan dihapus '
+            'beserta seluruh jadwal dan riwayat konsumsi '
+            'serta kendala yang terkait. '
+            'Tindakan ini tidak dapat dibatalkan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.red,
+              ),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmation != true || !mounted) return;
+
+    try {
+      final deleted = await DatabaseHelper.instance.deleteMedicine(id);
+
+      if (!mounted) return;
+
+      if (deleted == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Obat tidak ditemukan.'),
+          ),
+        );
+        return;
+      }
+
+      Navigator.pop(context, 'deleted');
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menghapus obat: $e'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -513,9 +647,7 @@ class MedicineDetailPage extends StatelessWidget {
                     child: SizedBox(
                       height: 48,
                       child: OutlinedButton(
-                        onPressed: () {
-                          _showComingSoon(context, 'Ubah Detail');
-                        },
+                        onPressed: _editMedicine,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: detailBlue,
                           side: const BorderSide(
@@ -540,7 +672,10 @@ class MedicineDetailPage extends StatelessWidget {
                       height: 48,
                       child: ElevatedButton(
                         onPressed: () {
-                          _showComingSoon(context, 'Atur Pengingat');
+                          _showComingSoon(
+                            context,
+                            'Atur Pengingat',
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: detailBlue,
@@ -560,6 +695,21 @@ class MedicineDetailPage extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _deleteMedicine,
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                ),
+                label: const Text(
+                  'Hapus Obat',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),

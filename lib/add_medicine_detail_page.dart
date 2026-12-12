@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'models/medicine_model.dart';
-import 'schedule_review_page.dart';
 
 const Color appBlue = Color(0xFF399BE8);
 const Color appDark = Color(0xFF35464B);
@@ -9,11 +8,13 @@ const Color appGrey = Color(0xFF929B9E);
 class AddMedicineDetailPage extends StatefulWidget {
   final String initialName;
   final String initialStrength;
+  final MedicineModel? initialMedicine;
 
   const AddMedicineDetailPage({
     super.key,
     this.initialName = '',
     this.initialStrength = '',
+    this.initialMedicine,
   });
 
   @override
@@ -28,14 +29,52 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
   void initState() {
     super.initState();
 
-    nameController.text = widget.initialName;
-    strengthController.text = widget.initialStrength;
+    final medicine = widget.initialMedicine;
+
+    nameController.text = medicine?.name ?? widget.initialName;
+
+    strengthController.text = medicine?.strength ?? widget.initialStrength;
+
+    if (medicine != null) {
+      doseQuantity = medicine.doseQuantity;
+      doseUnit = medicine.doseUnit;
+
+      startDate = medicine.startDate;
+      endDate = medicine.endDate;
+      ongoing = medicine.ongoing;
+
+      frequency = medicine.frequency.clamp(1, 6).toInt();
+
+      reminderEnabled = medicine.reminderEnabled;
+
+      if (rules.contains(medicine.rule)) {
+        selectedRule = medicine.rule;
+        ruleController.clear();
+      } else {
+        selectedRule = 'Tulis sendiri';
+        ruleController.text = medicine.rule;
+      }
+
+      schedules = List.generate(
+        frequency,
+        (index) => index < medicine.schedules.length
+            ? medicine.schedules[index]
+            : null,
+      );
+
+      reminderModes = List.generate(
+        frequency,
+        (index) => index < medicine.reminderModes.length
+            ? medicine.reminderModes[index]
+            : 'Tepat waktu',
+      );
+    }
   }
 
   String doseQuantity = '3';
   String doseUnit = 'semprotan';
 
-  DateTime? startDate = DateTime(2026, 11, 18);
+  DateTime? startDate = DateUtils.dateOnly(DateTime.now());
   DateTime? endDate;
   bool ongoing = true;
 
@@ -149,8 +188,10 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
             color: appDark,
           ),
         ),
-        title: const Text(
-          'Tambah Detail Obat',
+        title: Text(
+          widget.initialMedicine == null
+              ? 'Tambah Detail Obat'
+              : 'Ubah Detail Obat',
           style: TextStyle(
             color: appDark,
             fontSize: 17,
@@ -487,10 +528,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
   // BOTTOM SHEET DOSIS
 
   Future<void> _openDose() async {
-    final quantityController = TextEditingController(
-      text: doseQuantity,
-    );
-
+    String selectedQuantity = doseQuantity;
     String selectedUnit = doseUnit;
 
     final result = await showModalBottomSheet<_DoseData>(
@@ -511,75 +549,82 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
                   left: 18,
                   right: 18,
                   top: 15,
-                  bottom: MediaQuery.of(context).viewInsets.bottom + 15,
+                  bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 15,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sheetHandle(),
-                    const SizedBox(height: 17),
-                    _sheetHeader(
-                      'Dosis',
-                      'Jumlah setiap kali minum, sesuai resep atau anjuran tenaga kesehatan.',
-                    ),
-                    const SizedBox(height: 15),
-                    _inputLabel('Jumlah'),
-                    TextField(
-                      controller: quantityController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sheetHandle(),
+                      const SizedBox(height: 17),
+                      _sheetHeader(
+                        'Dosis',
+                        'Jumlah setiap kali minum, sesuai resep atau anjuran tenaga kesehatan.',
                       ),
-                      onChanged: (_) => updateSheet(() {}),
-                      decoration: _inputDecoration(
-                        'Contoh: 1 atau 1/2',
+                      const SizedBox(height: 15),
+                      _inputLabel('Jumlah'),
+                      TextFormField(
+                        initialValue: selectedQuantity,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (value) {
+                          updateSheet(() {
+                            selectedQuantity = value;
+                          });
+                        },
+                        decoration: _inputDecoration(
+                          'Contoh: 1 atau 1/2',
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 17),
-                    _inputLabel('Satuan'),
-                    Wrap(
-                      spacing: 9,
-                      runSpacing: 9,
-                      children: units.map((unit) {
-                        final selected = selectedUnit == unit;
+                      const SizedBox(height: 17),
+                      _inputLabel('Satuan'),
+                      Wrap(
+                        spacing: 9,
+                        runSpacing: 9,
+                        children: units.map((unit) {
+                          final selected = selectedUnit == unit;
 
-                        return ChoiceChip(
-                          label: Text(unit),
-                          selected: selected,
-                          selectedColor: const Color(0xFFEAF4FF),
-                          side: BorderSide(
-                            color: selected ? appBlue : const Color(0xFFDCE1E5),
-                          ),
-                          onSelected: (_) {
-                            updateSheet(() {
-                              selectedUnit = unit;
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 15),
-                    const Text(
-                      'Aplikasi tidak menyarankan dosis. Bila ragu, tanyakan kepada dokter atau apoteker.',
-                      style: TextStyle(
-                        color: appGrey,
-                        fontSize: 11,
+                          return ChoiceChip(
+                            label: Text(unit),
+                            selected: selected,
+                            selectedColor: const Color(0xFFEAF4FF),
+                            side: BorderSide(
+                              color:
+                                  selected ? appBlue : const Color(0xFFDCE1E5),
+                            ),
+                            onSelected: (_) {
+                              updateSheet(() {
+                                selectedUnit = unit;
+                              });
+                            },
+                          );
+                        }).toList(),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    _sheetSaveButton(
-                      enabled: quantityController.text.trim().isNotEmpty,
-                      onPressed: () {
-                        Navigator.pop(
-                          sheetContext,
-                          _DoseData(
-                            quantityController.text.trim(),
-                            selectedUnit,
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                      const SizedBox(height: 15),
+                      const Text(
+                        'Aplikasi tidak menyarankan dosis. Bila ragu, tanyakan kepada dokter atau apoteker.',
+                        style: TextStyle(
+                          color: appGrey,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _sheetSaveButton(
+                        enabled: selectedQuantity.trim().isNotEmpty,
+                        onPressed: () {
+                          Navigator.pop(
+                            sheetContext,
+                            _DoseData(
+                              selectedQuantity.trim(),
+                              selectedUnit,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -588,14 +633,12 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
       },
     );
 
-    quantityController.dispose();
+    if (!mounted || result == null) return;
 
-    if (result != null) {
-      setState(() {
-        doseQuantity = result.quantity;
-        doseUnit = result.unit;
-      });
-    }
+    setState(() {
+      doseQuantity = result.quantity;
+      doseUnit = result.unit;
+    });
   }
 
   // BOTTOM SHEET PERIODE
@@ -1402,6 +1445,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
     }
 
     final medicine = MedicineModel(
+      id: widget.initialMedicine?.id,
       name: name,
       strength: strengthController.text.trim(),
       doseQuantity: doseQuantity,
