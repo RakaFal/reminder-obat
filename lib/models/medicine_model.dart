@@ -38,6 +38,26 @@ class MedicineModel {
     required this.reminderModes,
   });
 
+  MedicineModel copyWith({
+    int? id,
+  }) {
+    return MedicineModel(
+      id: id ?? this.id,
+      name: name,
+      strength: strength,
+      doseQuantity: doseQuantity,
+      doseUnit: doseUnit,
+      rule: rule,
+      startDate: startDate,
+      endDate: endDate,
+      ongoing: ongoing,
+      reminderEnabled: reminderEnabled,
+      frequency: frequency,
+      schedules: schedules,
+      reminderModes: reminderModes,
+    );
+  }
+
   // RINGKASAN DOSIS
 
   String get doseSummary => '$doseQuantity $doseUnit setiap kali minum';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'database/database_helper.dart';
 import 'search_medicine_page.dart';
 import 'models/medicine_model.dart';
 import 'medicine_detail_page.dart';
@@ -26,6 +27,23 @@ class _TrackerPageState extends State<TrackerPage> {
       11,
       int.parse(days[selectedDay].$2),
     );
+  }
+
+  List<BarrierReport> _buildBarrierReports() {
+    return schedules
+        .where(
+          (schedule) =>
+              schedule.barrierReason != null && schedule.barrierDate != null,
+        )
+        .map(
+          (schedule) => BarrierReport(
+            reason: schedule.barrierReason!,
+            date: schedule.barrierDate!,
+            medicineName: schedule.name,
+            time: schedule.time,
+          ),
+        )
+        .toList();
   }
 
   final List<(String, String)> days = [
@@ -734,26 +752,11 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   void _openBarrierPattern() {
-    final reports = schedules
-        .where(
-          (schedule) =>
-              schedule.barrierReason != null && schedule.barrierDate != null,
-        )
-        .map(
-          (schedule) => BarrierReport(
-            reason: schedule.barrierReason!,
-            date: schedule.barrierDate!,
-            medicineName: schedule.name,
-            time: schedule.time,
-          ),
-        )
-        .toList();
-
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => BarrierPatternPage(
-          reports: reports,
+          reports: _buildBarrierReports(),
           referenceDate: _selectedCalendarDate,
         ),
       ),
@@ -922,6 +925,23 @@ class _TrackerPageState extends State<TrackerPage> {
     );
   }
 
+  void _openMedicineHistory() {
+    final historyMedicines = medicines
+        .map((medicine) => medicine.data)
+        .whereType<MedicineModel>()
+        .toList();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MedicineHistoryPage(
+          medicines: historyMedicines,
+          reports: _buildBarrierReports(),
+        ),
+      ),
+    );
+  }
+
   // TAMBAH OBAT
 
   Future<void> _addMedicine() async {
@@ -934,40 +954,65 @@ class _TrackerPageState extends State<TrackerPage> {
 
     if (result == null || !mounted) return;
 
-    final alreadyExists = medicines.any(
-      (medicine) => medicine.name.toLowerCase() == result.name.toLowerCase(),
-    );
+    try {
+      // Periksa obat yang sudah tersimpan di database.
+      final storedMedicines = await DatabaseHelper.instance.getAllMedicines();
 
-    if (alreadyExists) {
-      _showMessage('Obat tersebut sudah ada dalam daftar.');
-      return;
-    }
-
-    setState(() {
-      medicines.add(
-        _MedicineItem(
-          name: result.name,
-          schedule: '${result.doseSummary} · ${result.scheduleSummary}',
-          data: result,
-        ),
+      final alreadyExists = storedMedicines.any(
+        (medicine) => medicine.name.toLowerCase() == result.name.toLowerCase(),
       );
 
-      for (final time in result.schedules) {
-        schedules.add(
-          _MedicineSchedule(
-            time: _formatMedicineTime(time),
-            name: result.name,
-            dose:
-                result.strength.isEmpty ? result.doseSummary : result.strength,
-            detail: '${result.doseSummary} · ${result.rule}',
-          ),
-        );
+      if (alreadyExists) {
+        _showMessage('Obat tersebut sudah ada dalam daftar.');
+        return;
       }
 
-      schedules.sort(
-        (a, b) => _timeToMinutes(a.time).compareTo(_timeToMinutes(b.time)),
-      );
-    });
+      // Simpan obat beserta jadwal ke SQLite.
+      final medicineId = await DatabaseHelper.instance.insertMedicine(result);
+
+      // Tambahkan ID SQLite ke model.
+      final savedMedicine = result.copyWith(id: medicineId);
+
+      if (!mounted) return;
+
+      // Perbarui tampilan Tracker.
+      setState(() {
+        medicines.add(
+          _MedicineItem(
+            name: savedMedicine.name,
+            schedule: '${savedMedicine.doseSummary} · '
+                '${savedMedicine.scheduleSummary}',
+            data: savedMedicine,
+          ),
+        );
+
+        for (final time in savedMedicine.schedules) {
+          schedules.add(
+            _MedicineSchedule(
+              time: _formatMedicineTime(time),
+              name: savedMedicine.name,
+              dose: savedMedicine.strength.isEmpty
+                  ? savedMedicine.doseSummary
+                  : savedMedicine.strength,
+              detail: '${savedMedicine.doseSummary} · '
+                  '${savedMedicine.rule}',
+            ),
+          );
+        }
+
+        schedules.sort(
+          (a, b) => _timeToMinutes(a.time).compareTo(
+            _timeToMinutes(b.time),
+          ),
+        );
+      });
+
+      _showMessage('Obat berhasil disimpan.');
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage('Gagal menyimpan obat: $e');
+    }
   }
 
   String _formatMedicineTime(TimeOfDay time) {
@@ -1039,22 +1084,6 @@ class _TrackerPageState extends State<TrackerPage> {
       ),
     );
   }
-
-  void _openMedicineHistory() {
-    final historyMedicines = medicines
-        .map((medicine) => medicine.data)
-        .whereType<MedicineModel>()
-        .toList();
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => MedicineHistoryPage(
-          medicines: historyMedicines,
-        ),
-      ),
-    );
-  }
 }
 
 class _MedicineSchedule {
@@ -1064,9 +1093,6 @@ class _MedicineSchedule {
     required this.dose,
     required this.detail,
     this.future = false,
-    this.status = 'Belum dicatat',
-    this.barrierReason,
-    this.barrierDate,
   });
 
   final String time;
@@ -1075,7 +1101,7 @@ class _MedicineSchedule {
   final String detail;
   final bool future;
 
-  String status;
+  String status = 'Belum dicatat';
 
   String? barrierReason;
   DateTime? barrierDate;

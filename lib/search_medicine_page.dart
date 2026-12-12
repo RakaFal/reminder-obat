@@ -366,21 +366,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
                       Icons.chevron_right,
                       color: searchGrey,
                     ),
-                    onTap: () async {
-                      final result = await Navigator.push<MedicineModel>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => AddMedicineDetailPage(
-                            initialName: medicine.name,
-                            initialStrength: medicine.description,
-                          ),
-                        ),
-                      );
-
-                      if (result != null && mounted) {
-                        Navigator.pop(context, result);
-                      }
-                    },
+                    onTap: () => _openCatalogMedicine(medicine),
                   ),
                   if (index != results.length - 1)
                     const Divider(
@@ -438,7 +424,25 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
     );
 
     if (result != null && mounted) {
-      Navigator.pop(context, result);
+      Navigator.pop<MedicineModel>(context, result);
+    }
+  }
+
+  Future<void> _openCatalogMedicine(
+    _MedicineCatalogItem medicine,
+  ) async {
+    final result = await Navigator.push<MedicineModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddMedicineDetailPage(
+          initialName: medicine.name,
+          initialStrength: medicine.description,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      Navigator.pop<MedicineModel>(context, result);
     }
   }
 

@@ -7,13 +7,13 @@ const Color appDark = Color(0xFF35464B);
 const Color appGrey = Color(0xFF929B9E);
 
 class AddMedicineDetailPage extends StatefulWidget {
-  final String? initialName;
-  final String? initialStrength;
+  final String initialName;
+  final String initialStrength;
 
   const AddMedicineDetailPage({
     super.key,
-    this.initialName,
-    this.initialStrength,
+    this.initialName = '',
+    this.initialStrength = '',
   });
 
   @override
@@ -28,8 +28,8 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
   void initState() {
     super.initState();
 
-    nameController.text = widget.initialName ?? '';
-    strengthController.text = widget.initialStrength ?? '';
+    nameController.text = widget.initialName;
+    strengthController.text = widget.initialStrength;
   }
 
   String doseQuantity = '3';
@@ -1380,10 +1380,22 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
       return;
     }
 
-    if (schedules.any((time) => time == null)) {
+    final selectedSchedules =
+        schedules.take(frequency).whereType<TimeOfDay>().toList();
+
+    if (selectedSchedules.length != frequency) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Lengkapi seluruh waktu minum obat.'),
+          content: Text('Lengkapi seluruh jadwal minum obat.'),
+        ),
+      );
+      return;
+    }
+
+    if (!ongoing && endDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih tanggal akhir penggunaan obat.'),
         ),
       );
       return;
@@ -1396,15 +1408,18 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
       doseUnit: doseUnit,
       rule: ruleSummary,
       startDate: startDate,
-      endDate: endDate,
+      endDate: ongoing ? null : endDate,
       ongoing: ongoing,
       reminderEnabled: reminderEnabled,
       frequency: frequency,
-      schedules: schedules.whereType<TimeOfDay>().toList(),
-      reminderModes: List<String>.from(reminderModes),
+      schedules: selectedSchedules,
+      reminderModes: reminderModes.take(frequency).toList(),
     );
 
-    Navigator.pop(context, medicine);
+    Navigator.pop<MedicineModel>(
+      context,
+      medicine,
+    );
   }
 }
 
