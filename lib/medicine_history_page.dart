@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'database/database_helper.dart';
 import 'models/medicine_model.dart';
 import 'weekly_summary_page.dart';
 import 'barrier_pattern_page.dart';
@@ -32,10 +33,13 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     super.initState();
 
     selectedDate = DateUtils.dateOnly(DateTime.now());
+
     visibleMonth = DateTime(
       selectedDate.year,
       selectedDate.month,
     );
+
+    _loadIntakeRecords();
   }
 
   DateTime get weekStart {
@@ -90,6 +94,51 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
         '${time.minute.toString().padLeft(2, '0')}';
   }
 
+  List<Map<String, Object?>> intakeRecords = [];
+
+  bool isLoadingRecords = true;
+  String? recordsError;
+
+  String _dateKey(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _loadIntakeRecords() async {
+    final startDate = calendarView ? monthStart : weekStart;
+
+    final endDate = calendarView
+        ? DateTime(
+            visibleMonth.year,
+            visibleMonth.month + 1,
+            0,
+          )
+        : weekEnd;
+
+    try {
+      final records = await DatabaseHelper.instance.getIntakeRecords(
+        startDate: startDate,
+        endDate: endDate,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        intakeRecords = records;
+        isLoadingRecords = false;
+        recordsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoadingRecords = false;
+        recordsError = e.toString();
+      });
+    }
+  }
+
   bool _isActiveOn(MedicineModel medicine, DateTime date) {
     final day = DateUtils.dateOnly(date);
 
@@ -123,9 +172,23 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
           time.minute,
         );
 
-        final status = scheduledDateTime.isAfter(DateTime.now())
-            ? 'Terjadwal'
-            : 'Belum dicatat';
+        // Cari catatan konsumsi dari SQLite.
+        Map<String, Object?>? savedRecord;
+
+        for (final record in intakeRecords) {
+          if (record['medicine_id'] == medicine.id &&
+              record['scheduled_date'] == _dateKey(date) &&
+              record['scheduled_time'] == formatTime(time)) {
+            savedRecord = record;
+            break;
+          }
+        }
+
+        // Gunakan status database jika sudah dicatat.
+        final status = savedRecord?['status'] as String? ??
+            (scheduledDateTime.isAfter(DateTime.now())
+                ? 'Terjadwal'
+                : 'Belum dicatat');
 
         result.add(
           _HistorySchedule(
@@ -138,14 +201,12 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
       }
     }
 
-    result.sort(
-      (a, b) {
-        final first = a.time.hour * 60 + a.time.minute;
-        final second = b.time.hour * 60 + b.time.minute;
+    result.sort((a, b) {
+      final first = a.time.hour * 60 + a.time.minute;
+      final second = b.time.hour * 60 + b.time.minute;
 
-        return first.compareTo(second);
-      },
-    );
+      return first.compareTo(second);
+    });
 
     return result;
   }
@@ -183,14 +244,23 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     return periodSchedules.where((item) => item.status != 'Terjadwal').toList();
   }
 
-  int get completed => 0;
-  int get notTaken => 0;
-  int get unavailable => 0;
+  int get completed =>
+      dueSchedules.where((item) => item.status == 'Sudah diminum').length;
 
-  int get unrecorded => dueSchedules.length;
+  int get notTaken =>
+      dueSchedules.where((item) => item.status == 'Belum diminum').length;
+
+  int get unavailable =>
+      dueSchedules.where((item) => item.status == 'Tidak tersedia').length;
+
+  int get unrecorded =>
+      dueSchedules.where((item) => item.status == 'Belum dicatat').length;
 
   void _changePeriod(int direction) {
     setState(() {
+      isLoadingRecords = true;
+      recordsError = null;
+
       if (calendarView) {
         visibleMonth = DateTime(
           visibleMonth.year,
@@ -213,6 +283,9 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
         );
       }
     });
+
+    // Muat ulang catatan sesuai periode yang dipilih.
+    _loadIntakeRecords();
   }
 
   void _selectView(bool calendar) {
@@ -1019,6 +1092,21 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildPeriodHeader(),
+              if (isLoadingRecords)
+                const LinearProgressIndicator(
+                  minHeight: 2,
+                ),
+              if (recordsError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Gagal memuat riwayat: $recordsError',
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               _buildSummary(),
               const SizedBox(height: 20),
