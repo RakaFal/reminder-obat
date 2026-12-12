@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'database/database_helper.dart';
 import 'models/medicine_model.dart';
 
 const Color weeklyBlue = Color(0xFF399BE8);
@@ -23,6 +24,17 @@ class WeeklySummaryPage extends StatefulWidget {
 class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
   late DateTime currentWeekStart;
 
+  // Catatan konsumsi dari SQLite.
+  Map<String, Map<String, Object?>> intakeRecords = {};
+
+// Riwayat kendala dari SQLite.
+  List<Map<String, Object?>> barrierRecords = [];
+
+  bool isLoadingRecords = true;
+  String? recordsError;
+
+  int _loadRequestId = 0;
+
   String selectedAction = 'Atur pengingat';
 
   static const List<String> months = [
@@ -38,16 +50,6 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     'Oktober',
     'November',
     'Desember',
-  ];
-
-  static const List<String> barrierReasons = [
-    'Lupa',
-    'Khawatir atau mengalami efek samping',
-    'Merasa obat tidak diperlukan',
-    'Kurang memahami cara minum obat',
-    'Merasa sudah membaik',
-    'Obat tidak tersedia atau sulit diperoleh',
-    'Alasan lainnya',
   ];
 
   static const List<(String, String)> actionOptions = [
@@ -78,10 +80,89 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     currentWeekStart = date.subtract(
       Duration(days: date.weekday - 1),
     );
+
+    _loadWeekRecords();
   }
 
   DateTime get weekEnd => currentWeekStart.add(const Duration(days: 6));
 
+// FORMAT TANGGAL SQLITE
+  String _dateKey(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+// FORMAT JAM OBAT
+  String _formatScheduleTime(TimeOfDay time) {
+    return '${time.hour.toString().padLeft(2, '0')}.'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+// MEMUAT DATA DARI SQLITE
+  Future<void> _loadWeekRecords() async {
+    final requestId = ++_loadRequestId;
+
+    // Simpan periode agar tidak berubah saat proses async berjalan.
+    final startDate = currentWeekStart;
+    final endDate = weekEnd;
+
+    setState(() {
+      isLoadingRecords = true;
+      recordsError = null;
+      intakeRecords = {};
+      barrierRecords = [];
+    });
+
+    try {
+      final records = await DatabaseHelper.instance.getIntakeRecords(
+        startDate: startDate,
+        endDate: endDate,
+      );
+
+      final barriers = await DatabaseHelper.instance.getBarrierRecords(
+        startDate: startDate,
+        endDate: endDate,
+      );
+
+      if (!mounted || requestId != _loadRequestId) return;
+
+      final loadedRecords = <String, Map<String, Object?>>{};
+
+      for (final record in records) {
+        final medicineId = (record['medicine_id'] as num?)?.toInt();
+
+        final date = record['scheduled_date'];
+        final time = record['scheduled_time'];
+
+        if (medicineId == null || date is! String || time is! String) {
+          continue;
+        }
+
+        final key = '$date|$medicineId|$time';
+
+        // Pertahankan catatan terbaru jika terdapat duplikasi.
+        if (!loadedRecords.containsKey(key)) {
+          loadedRecords[key] = record;
+        }
+      }
+
+      setState(() {
+        intakeRecords = loadedRecords;
+        barrierRecords = barriers;
+        isLoadingRecords = false;
+      });
+    } catch (e) {
+      if (!mounted || requestId != _loadRequestId) return;
+
+      setState(() {
+        isLoadingRecords = false;
+        recordsError = e.toString();
+      });
+    }
+  }
+
+// FORMAT PERIODE MINGGU
   String _formatWeek() {
     final start = currentWeekStart;
     final end = weekEnd;
@@ -145,6 +226,8 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
       );
 
       for (final medicine in widget.medicines) {
+        if (medicine.id == null) continue;
+
         if (!_isActiveOn(medicine, date)) continue;
 
         for (final time in medicine.schedules) {
@@ -156,12 +239,33 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
             time.minute,
           );
 
-          // Jadwal yang waktunya belum tiba
-          // tidak dihitung sebagai jadwal terlewat.
+          // Jadwal mendatang tidak dihitung.
           if (scheduledAt.isAfter(now)) continue;
 
-          // Belum ada log konsumsi pada model saat ini.
-          counts['unrecorded'] = counts['unrecorded']! + 1;
+          final key = '${_dateKey(date)}|'
+              '${medicine.id}|'
+              '${_formatScheduleTime(time)}';
+
+          final record = intakeRecords[key];
+
+          final status = record?['status'] as String?;
+
+          switch (status) {
+            case 'Sudah diminum':
+              counts['taken'] = counts['taken']! + 1;
+              break;
+
+            case 'Belum diminum':
+              counts['notTaken'] = counts['notTaken']! + 1;
+              break;
+
+            case 'Tidak tersedia':
+              counts['unavailable'] = counts['unavailable']! + 1;
+              break;
+
+            default:
+              counts['unrecorded'] = counts['unrecorded']! + 1;
+          }
         }
       }
     }
@@ -184,6 +288,8 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
         Duration(days: direction * 7),
       );
     });
+
+    _loadWeekRecords();
   }
 
   // HEADER PERIODE
@@ -372,6 +478,14 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     );
   }
 
+  String _formatBarrierDate(Object? value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+
+    if (date == null) return '-';
+
+    return '${date.day} ${months[date.month - 1]}';
+  }
+
   Widget _countItem(
     IconData icon,
     Color color,
@@ -415,9 +529,12 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     if (total == 0) {
       message = 'Belum ada jadwal yang perlu dilaporkan '
           'pada periode ini.';
+    } else if (counts['unrecorded'] == 0) {
+      message = 'Seluruh jadwal yang telah jatuh tempo '
+          'sudah memiliki catatan.';
     } else {
-      message = 'Ringkasan belum lengkap karena sebagian '
-          'jadwal belum dicatat.';
+      message = 'Masih ada ${counts['unrecorded']} jadwal '
+          'yang belum dicatat.';
     }
 
     return Container(
@@ -472,14 +589,67 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Belum ada kendala yang dilaporkan pada periode ini.',
-            style: TextStyle(
-              color: weeklyGrey,
-              fontSize: 11,
-              height: 1.5,
-            ),
-          ),
+          if (isLoadingRecords)
+            const Center(
+              child: CircularProgressIndicator(),
+            )
+          else if (recordsError != null)
+            Text(
+              'Gagal memuat kendala: $recordsError',
+              style: const TextStyle(
+                color: Colors.red,
+                fontSize: 11,
+              ),
+            )
+          else if (barrierRecords.isEmpty)
+            const Text(
+              'Belum ada kendala yang dilaporkan pada periode ini.',
+              style: TextStyle(
+                color: weeklyGrey,
+                fontSize: 11,
+                height: 1.5,
+              ),
+            )
+          else
+            ...barrierRecords.map((record) {
+              final reason = record['reason']?.toString() ?? '-';
+
+              final medicineName = record['medicine_name']?.toString() ?? '-';
+
+              final date = _formatBarrierDate(record['barrier_date']);
+
+              final time = record['scheduled_time']?.toString() ?? '';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF8E9),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reason,
+                      style: const TextStyle(
+                        color: weeklyDark,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '$medicineName · $date${time.isEmpty ? '' : ' · $time'}',
+                      style: const TextStyle(
+                        color: weeklyGrey,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -620,6 +790,21 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
           padding: const EdgeInsets.fromLTRB(15, 8, 15, 20),
           children: [
             _buildWeekHeader(),
+            if (isLoadingRecords)
+              const LinearProgressIndicator(
+                minHeight: 2,
+              ),
+            if (recordsError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Gagal memuat data: $recordsError',
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
             const SizedBox(height: 15),
             _buildSummaryCard(counts),
             const SizedBox(height: 12),
