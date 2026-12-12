@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'database/database_helper.dart';
 
 const Color barrierBlue = Color(0xFF399BE8);
 const Color barrierDark = Color(0xFF35464B);
@@ -24,12 +25,12 @@ class BarrierReport {
 class BarrierPatternPage extends StatefulWidget {
   const BarrierPatternPage({
     super.key,
-    required this.reports,
     required this.referenceDate,
+    this.reports = const [],
   });
 
-  final List<BarrierReport> reports;
   final DateTime referenceDate;
+  final List<BarrierReport> reports;
 
   @override
   State<BarrierPatternPage> createState() => _BarrierPatternPageState();
@@ -37,6 +38,13 @@ class BarrierPatternPage extends StatefulWidget {
 
 class _BarrierPatternPageState extends State<BarrierPatternPage> {
   int weeks = 4;
+
+  List<Map<String, Object?>> barrierRecords = [];
+
+  bool isLoadingRecords = true;
+  String? recordsError;
+
+  int _loadRequestId = 0;
 
   static const List<String> reasons = [
     'Lupa',
@@ -63,7 +71,46 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
     'Desember',
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadBarrierRecords();
+  }
+
   DateTime get periodEnd => DateUtils.dateOnly(widget.referenceDate);
+
+  Future<void> _loadBarrierRecords() async {
+    final requestId = ++_loadRequestId;
+
+    final start = periodStart;
+    final end = periodEnd;
+
+    setState(() {
+      isLoadingRecords = true;
+      recordsError = null;
+    });
+
+    try {
+      final records = await DatabaseHelper.instance.getBarrierRecords(
+        startDate: start,
+        endDate: end,
+      );
+
+      if (!mounted || requestId != _loadRequestId) return;
+
+      setState(() {
+        barrierRecords = records;
+        isLoadingRecords = false;
+      });
+    } catch (e) {
+      if (!mounted || requestId != _loadRequestId) return;
+
+      setState(() {
+        recordsError = e.toString();
+        isLoadingRecords = false;
+      });
+    }
+  }
 
   DateTime get periodStart => periodEnd.subtract(
         Duration(days: weeks * 7 - 1),
@@ -85,35 +132,22 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
     return '${_formatDate(start)} – ${_formatDate(end)}';
   }
 
-  // FILTER DATA SESUAI PERIODE
-
-  List<BarrierReport> _filteredReports() {
-    return widget.reports.where((report) {
-      final date = DateUtils.dateOnly(report.date);
-
-      return !date.isBefore(periodStart) && !date.isAfter(periodEnd);
-    }).toList();
-  }
-
-  // PERHITUNGAN JUMLAH KENDALA
-
   Map<String, int> _counts() {
     final counts = <String, int>{
       for (final reason in reasons) reason: 0,
     };
 
-    for (final report in _filteredReports()) {
-      counts[report.reason] = (counts[report.reason] ?? 0) + 1;
+    for (final record in barrierRecords) {
+      final reason = record['reason']?.toString();
+
+      if (reason == null || reason.trim().isEmpty) {
+        continue;
+      }
+
+      counts[reason] = (counts[reason] ?? 0) + 1;
     }
 
     return counts;
-  }
-
-  int _totalReports(Map<String, int> counts) {
-    return counts.values.fold<int>(
-      0,
-      (total, value) => total + value,
-    );
   }
 
   String? _mostFrequentReason(
@@ -132,13 +166,23 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
   // PILIHAN PERIODE
 
   Widget _periodSelector() {
+    void _changePeriod(int value) {
+      if (weeks == value) return;
+
+      setState(() {
+        weeks = value;
+      });
+
+      _loadBarrierRecords();
+    }
+
     return Row(
       children: [
         Expanded(
           child: _periodChip(
             '2 minggu terakhir',
             weeks == 2,
-            () => setState(() => weeks = 2),
+            () => _changePeriod(2),
           ),
         ),
         const SizedBox(width: 9),
@@ -146,7 +190,7 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
           child: _periodChip(
             '4 minggu terakhir',
             weeks == 4,
-            () => setState(() => weeks = 4),
+            () => _changePeriod(4),
           ),
         ),
       ],
@@ -281,8 +325,9 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
 
           final ratio = maxCount == 0 ? 0.0 : value / maxCount;
 
-          final isUnavailable = entry.key.startsWith('Obat tidak tersedia');
-
+          final isUnavailable = entry.key.toLowerCase().contains(
+                'tidak tersedia',
+              );
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 9),
             child: Column(
@@ -370,6 +415,13 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
   @override
   Widget build(BuildContext context) {
     final counts = _counts();
+    int _totalReports(Map<String, int> counts) {
+      return counts.values.fold<int>(
+        0,
+        (total, count) => total + count,
+      );
+    }
+
     final total = _totalReports(counts);
     final mostFrequent = _mostFrequentReason(counts);
 
@@ -404,24 +456,45 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
             _periodLabel(),
             style: const TextStyle(
               color: barrierGrey,
-              fontSize: 13,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 19),
-          _summaryCard(total, mostFrequent),
-          const SizedBox(height: 22),
-          const Text(
-            'Jumlah laporan per kendala',
-            style: TextStyle(
-              color: barrierDark,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
+          if (isLoadingRecords)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(25),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (recordsError != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Gagal memuat data kendala: $recordsError',
+                style: const TextStyle(
+                  color: Colors.red,
+                  fontSize: 12,
+                ),
+              ),
+            )
+          else ...[
+            _summaryCard(total, mostFrequent),
+            const SizedBox(height: 22),
+            const Text(
+              'Jumlah laporan per kendala',
+              style: TextStyle(
+                color: barrierDark,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          _barrierChart(counts),
-          const SizedBox(height: 15),
-          _informationNote(),
+            const SizedBox(height: 12),
+            _barrierChart(counts),
+            const SizedBox(height: 15),
+            _informationNote(),
+          ],
           const SizedBox(height: 20),
           OutlinedButton.icon(
             onPressed: () => Navigator.pop(context),
