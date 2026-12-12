@@ -289,6 +289,8 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   }
 
   void _selectView(bool calendar) {
+    if (calendarView == calendar) return;
+
     setState(() {
       calendarView = calendar;
 
@@ -296,7 +298,13 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
         selectedDate.year,
         selectedDate.month,
       );
+
+      isLoadingRecords = true;
+      recordsError = null;
     });
+
+    // Muat ulang data sesuai tampilan yang dipilih.
+    _loadIntakeRecords();
   }
 
   // HEADER PERIODE
