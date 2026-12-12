@@ -4,6 +4,7 @@ import 'models/medicine_model.dart';
 import 'medicine_detail_page.dart';
 import 'medicine_history_page.dart';
 import 'weekly_summary_page.dart';
+import 'barrier_pattern_page.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
 const Color trackerDark = Color(0xFF35464B);
@@ -18,6 +19,14 @@ class TrackerPage extends StatefulWidget {
 
 class _TrackerPageState extends State<TrackerPage> {
   int selectedDay = 2;
+
+  DateTime get _selectedCalendarDate {
+    return DateTime(
+      2026,
+      11,
+      int.parse(days[selectedDay].$2),
+    );
+  }
 
   final List<(String, String)> days = [
     ('Sen', '16'),
@@ -637,11 +646,118 @@ class _TrackerPageState extends State<TrackerPage> {
       },
     );
 
-    if (result != null && mounted) {
-      setState(() {
-        schedule.status = result;
-      });
+    if (result == null || !mounted) return;
+
+    String? selectedReason;
+
+    if (result == 'Belum diminum') {
+      selectedReason = await _chooseBarrierReason();
+
+      if (selectedReason == null || !mounted) return;
     }
+
+    if (result == 'Tidak tersedia') {
+      selectedReason = 'Obat tidak tersedia atau sulit diperoleh';
+    }
+
+    setState(() {
+      schedule.status = result;
+      schedule.barrierReason = selectedReason;
+
+      schedule.barrierDate =
+          selectedReason == null ? null : _selectedCalendarDate;
+    });
+  }
+
+  Future<String?> _chooseBarrierReason() async {
+    const reasons = [
+      'Lupa',
+      'Khawatir atau mengalami efek samping',
+      'Merasa obat tidak diperlukan',
+      'Kurang memahami cara minum obat',
+      'Merasa sudah membaik',
+      'Obat tidak tersedia atau sulit diperoleh',
+      'Alasan lainnya',
+    ];
+
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(20),
+        ),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Apa kendalanya?',
+                  style: TextStyle(
+                    color: trackerDark,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...reasons.map(
+                  (reason) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      reason,
+                      style: const TextStyle(
+                        color: trackerDark,
+                        fontSize: 13,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: trackerGrey,
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext, reason);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openBarrierPattern() {
+    final reports = schedules
+        .where(
+          (schedule) =>
+              schedule.barrierReason != null && schedule.barrierDate != null,
+        )
+        .map(
+          (schedule) => BarrierReport(
+            reason: schedule.barrierReason!,
+            date: schedule.barrierDate!,
+            medicineName: schedule.name,
+            time: schedule.time,
+          ),
+        )
+        .toList();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BarrierPatternPage(
+          reports: reports,
+          referenceDate: _selectedCalendarDate,
+        ),
+      ),
+    );
   }
 
   Widget _recordOption(
@@ -694,6 +810,7 @@ class _TrackerPageState extends State<TrackerPage> {
             Icons.bar_chart,
             'Pola Kendala',
             'Kendala yang Anda laporkan',
+            onTap: _openBarrierPattern,
           ),
         ],
       ),
@@ -948,6 +1065,8 @@ class _MedicineSchedule {
     required this.detail,
     this.future = false,
     this.status = 'Belum dicatat',
+    this.barrierReason,
+    this.barrierDate,
   });
 
   final String time;
@@ -957,6 +1076,9 @@ class _MedicineSchedule {
   final bool future;
 
   String status;
+
+  String? barrierReason;
+  DateTime? barrierDate;
 }
 
 class _MedicineItem {
