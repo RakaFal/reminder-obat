@@ -965,7 +965,6 @@ class _TrackerPageState extends State<TrackerPage> {
 
       if (!mounted) return;
 
-      // Siapkan catatan berdasarkan ID obat dan waktu.
       final recordsByKey = <String, Map<String, Object?>>{};
 
       for (final record in intakeRecords) {
@@ -993,7 +992,6 @@ class _TrackerPageState extends State<TrackerPage> {
 
         if (medicine.id == null) continue;
 
-        // Periksa periode aktif obat berdasarkan tanggal terpilih.
         if (medicine.startDate != null &&
             selectedDay.isBefore(
               DateUtils.dateOnly(medicine.startDate!),
@@ -1009,7 +1007,17 @@ class _TrackerPageState extends State<TrackerPage> {
           continue;
         }
 
-        for (final time in medicine.schedules) {
+        final scheduleRows =
+            await DatabaseHelper.instance.getSchedulesForMedicine(
+          medicine.id!,
+        );
+
+        for (int i = 0; i < medicine.schedules.length; i++) {
+          final time = medicine.schedules[i];
+
+          final scheduleId =
+              i < scheduleRows.length ? scheduleRows[i]['id'] as int? : null;
+
           final formattedTime = _formatMedicineTime(time);
 
           final scheduledDateTime = DateTime(
@@ -1027,6 +1035,7 @@ class _TrackerPageState extends State<TrackerPage> {
           loadedSchedules.add(
             _MedicineSchedule(
               medicineId: medicine.id!,
+              scheduleId: scheduleId,
               intakeRecordId: record?['id'] as int?,
               time: formattedTime,
               name: medicine.name,
@@ -1044,9 +1053,7 @@ class _TrackerPageState extends State<TrackerPage> {
       }
 
       loadedSchedules.sort(
-        (a, b) => _timeToMinutes(a.time).compareTo(
-          _timeToMinutes(b.time),
-        ),
+        (a, b) => _timeToMinutes(a.time).compareTo(_timeToMinutes(b.time)),
       );
 
       if (!mounted) return;
@@ -1186,6 +1193,7 @@ class _TrackerPageState extends State<TrackerPage> {
 class _MedicineSchedule {
   _MedicineSchedule({
     required this.medicineId,
+    required this.scheduleId,
     required this.time,
     required this.name,
     required this.dose,
@@ -1198,13 +1206,14 @@ class _MedicineSchedule {
   });
 
   final int medicineId;
+  final int? scheduleId;
+  final int? intakeRecordId;
+
   final String time;
   final String name;
   final String dose;
   final String detail;
   final bool future;
-
-  final int? intakeRecordId;
 
   String status;
   String? barrierReason;
