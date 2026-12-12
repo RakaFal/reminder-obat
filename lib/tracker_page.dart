@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'search_medicine_page.dart';
 import 'models/medicine_model.dart';
+import 'medicine_detail_page.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
 const Color trackerDark = Color(0xFF35464B);
@@ -790,11 +791,7 @@ class _TrackerPageState extends State<TrackerPage> {
                   size: 18,
                   color: trackerGrey,
                 ),
-                onTap: () {
-                  _showMessage(
-                    'Detail ${medicine.name} akan dikembangkan.',
-                  );
-                },
+                onTap: () => _openMedicineDetail(medicine),
               ),
               if (index != medicines.length - 1)
                 const Divider(
@@ -804,6 +801,26 @@ class _TrackerPageState extends State<TrackerPage> {
             ],
           );
         }),
+      ),
+    );
+  }
+
+  void _openMedicineDetail(_MedicineItem medicine) {
+    final detail = medicine.data;
+
+    if (detail == null) {
+      _showMessage(
+        'Detail obat ini belum memiliki informasi lengkap.',
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MedicineDetailPage(
+          medicine: detail,
+        ),
       ),
     );
   }
@@ -821,9 +838,7 @@ class _TrackerPageState extends State<TrackerPage> {
     if (result == null || !mounted) return;
 
     final alreadyExists = medicines.any(
-      (medicine) =>
-          medicine.name.toLowerCase() ==
-          result.name.toLowerCase(),
+      (medicine) => medicine.name.toLowerCase() == result.name.toLowerCase(),
     );
 
     if (alreadyExists) {
@@ -835,8 +850,7 @@ class _TrackerPageState extends State<TrackerPage> {
       medicines.add(
         _MedicineItem(
           name: result.name,
-          schedule:
-              '${result.doseSummary} · ${result.scheduleSummary}',
+          schedule: '${result.doseSummary} · ${result.scheduleSummary}',
           data: result,
         ),
       );
@@ -846,17 +860,15 @@ class _TrackerPageState extends State<TrackerPage> {
           _MedicineSchedule(
             time: _formatMedicineTime(time),
             name: result.name,
-            dose: result.strength.isEmpty
-                ? result.doseSummary
-                : result.strength,
+            dose:
+                result.strength.isEmpty ? result.doseSummary : result.strength,
             detail: '${result.doseSummary} · ${result.rule}',
           ),
         );
       }
 
       schedules.sort(
-        (a, b) => _timeToMinutes(a.time)
-            .compareTo(_timeToMinutes(b.time)),
+        (a, b) => _timeToMinutes(a.time).compareTo(_timeToMinutes(b.time)),
       );
     });
   }
@@ -873,8 +885,6 @@ class _TrackerPageState extends State<TrackerPage> {
 
     return hour * 60 + minute;
   }
-
-
 
   // KOMPONEN UMUM
 
