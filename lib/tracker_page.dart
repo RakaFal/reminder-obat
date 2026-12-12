@@ -629,12 +629,14 @@ class _TrackerPageState extends State<TrackerPage> {
 
     String? selectedReason;
 
+    // Pilih alasan apabila obat belum diminum.
     if (result == 'Belum diminum') {
       selectedReason = await _chooseBarrierReason();
 
-      if (selectedReason == null || !mounted) return;
+      if (!mounted || selectedReason == null) return;
     }
 
+    // Simpan alasan khusus obat tidak tersedia.
     if (result == 'Tidak tersedia') {
       selectedReason = 'Obat tidak tersedia atau sulit diperoleh';
     }
@@ -642,14 +644,30 @@ class _TrackerPageState extends State<TrackerPage> {
     try {
       final now = DateTime.now();
 
+      final scheduledDay = DateUtils.dateOnly(selectedDate);
+
       final takenAt = result == 'Sudah diminum' ? now : null;
 
-      // Jika sudah ada catatan, perbarui.
-      if (schedule.intakeRecordId != null) {
+      // Periksa apakah catatan sudah pernah tersimpan.
+      if (schedule.intakeRecordId == null) {
+        // CATATAN BARU
+        await DatabaseHelper.instance.insertIntakeRecord(
+          medicineId: schedule.medicineId,
+          scheduleId: schedule.scheduleId,
+          scheduledDate: scheduledDay,
+          scheduledTime: schedule.time,
+          status: result,
+          recordedAt: now,
+          takenAt: takenAt,
+          barrierReason: selectedReason,
+        );
+      } else {
+        // PERBARUI CATATAN LAMA
         final updated = await DatabaseHelper.instance.updateIntakeRecord(
           id: schedule.intakeRecordId!,
           medicineId: schedule.medicineId,
-          scheduledDate: selectedDate,
+          scheduleId: schedule.scheduleId,
+          scheduledDate: scheduledDay,
           scheduledTime: schedule.time,
           status: result,
           recordedAt: now,
@@ -657,11 +675,13 @@ class _TrackerPageState extends State<TrackerPage> {
           barrierReason: selectedReason,
         );
 
-        // Jika catatan lama tidak ditemukan, buat catatan baru.
+        // Jika catatan lama tidak ditemukan,
+        // simpan sebagai catatan baru.
         if (!updated) {
           await DatabaseHelper.instance.insertIntakeRecord(
             medicineId: schedule.medicineId,
-            scheduledDate: selectedDate,
+            scheduleId: schedule.scheduleId,
+            scheduledDate: scheduledDay,
             scheduledTime: schedule.time,
             status: result,
             recordedAt: now,
@@ -669,22 +689,11 @@ class _TrackerPageState extends State<TrackerPage> {
             barrierReason: selectedReason,
           );
         }
-      } else {
-        // Jika belum ada catatan, simpan data baru.
-        await DatabaseHelper.instance.insertIntakeRecord(
-          medicineId: schedule.medicineId,
-          scheduledDate: selectedDate,
-          scheduledTime: schedule.time,
-          status: result,
-          recordedAt: now,
-          takenAt: takenAt,
-          barrierReason: selectedReason,
-        );
       }
 
       if (!mounted) return;
 
-      // Ambil ulang data dari SQLite.
+      // Muat ulang status dari database.
       await _loadMedicines();
 
       if (!mounted) return;
