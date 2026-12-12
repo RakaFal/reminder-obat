@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'models/medicine_model.dart';
+import 'weekly_summary_page.dart';
+import 'barrier_pattern_page.dart';
 
 const Color historyBlue = Color(0xFF399BE8);
 const Color historyDark = Color(0xFF35464B);
@@ -7,10 +9,12 @@ const Color historyGrey = Color(0xFF929B9E);
 
 class MedicineHistoryPage extends StatefulWidget {
   final List<MedicineModel> medicines;
+  final List<BarrierReport> reports;
 
   const MedicineHistoryPage({
     super.key,
     required this.medicines,
+    this.reports = const [],
   });
 
   @override
@@ -839,6 +843,41 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
 
   // MENU LANJUTAN
 
+  // NAVIGASI HALAMAN LANJUTAN
+
+  Future<void> _openWeeklySummary() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => WeeklySummaryPage(
+          medicines: widget.medicines,
+          weekStart: weekStart,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Pilihan "$result" tersimpan pada sesi ini.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _openBarrierPattern() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BarrierPatternPage(
+          reports: widget.reports,
+          referenceDate: selectedDate,
+        ),
+      ),
+    );
+  }
+
   Widget _buildRelatedMenu() {
     return Container(
       decoration: BoxDecoration(
@@ -854,12 +893,14 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
             Icons.assignment_outlined,
             'Ringkasan Mingguan',
             'Refleksi dan rencana minggu depan',
+            onTap: _openWeeklySummary,
           ),
           const Divider(height: 1, indent: 48),
           _relatedItem(
             Icons.bar_chart,
             'Pola Kendala',
             'Kendala yang Anda laporkan',
+            onTap: _openBarrierPattern,
           ),
         ],
       ),
@@ -869,8 +910,9 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   Widget _relatedItem(
     IconData icon,
     String title,
-    String subtitle,
-  ) {
+    String subtitle, {
+    required VoidCallback onTap,
+  }) {
     return ListTile(
       leading: Icon(
         icon,
@@ -897,14 +939,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
         size: 17,
         color: historyGrey,
       ),
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('$title akan dibuat pada tahap berikutnya.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      },
+      onTap: onTap,
     );
   }
 

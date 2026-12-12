@@ -19,6 +19,12 @@ class TrackerPage extends StatefulWidget {
 }
 
 class _TrackerPageState extends State<TrackerPage> {
+  @override
+  void initState() {
+    super.initState();
+    _loadMedicines();
+  }
+
   int selectedDay = 2;
 
   DateTime get _selectedCalendarDate {
@@ -56,65 +62,7 @@ class _TrackerPageState extends State<TrackerPage> {
     ('Min', '22'),
   ];
 
-  final List<_MedicineSchedule> schedules = [
-    _MedicineSchedule(
-      time: '01.04',
-      name: 'hihu',
-      dose: '500',
-      detail: '3 semprotan · hmm',
-    ),
-    _MedicineSchedule(
-      time: '03.12',
-      name: 'hihu',
-      dose: '500',
-      detail: '3 semprotan · hmm',
-    ),
-    _MedicineSchedule(
-      time: '04.03',
-      name: 'hihu',
-      dose: '500',
-      detail: '3 semprotan · hmm',
-    ),
-    _MedicineSchedule(
-      time: '05.12',
-      name: 'hihu',
-      dose: '500',
-      detail: '3 semprotan · hmm',
-    ),
-    _MedicineSchedule(
-      time: '08.00',
-      name: 'Obat Contoh A',
-      dose: '500 mg · Tablet',
-      detail: '1 tablet · Sesudah makan',
-    ),
-    _MedicineSchedule(
-      time: '12.00',
-      name: 'Obat Contoh B',
-      dose: '250 mg · Kapsul',
-      detail: '1 kapsul · Sebelum makan',
-    ),
-    _MedicineSchedule(
-      time: '20.00',
-      name: 'Obat Contoh A',
-      dose: '500 mg · Tablet',
-      detail: '1 tablet · Sesudah makan',
-      future: true,
-    ),
-    _MedicineSchedule(
-      time: '21.00',
-      name: 'Obat Contoh C',
-      dose: 'Sirup',
-      detail: '1 sendok takar · Sesuai petunjuk tenaga kesehatan',
-      future: true,
-    ),
-    _MedicineSchedule(
-      time: '21.54',
-      name: 'hihu',
-      dose: '500',
-      detail: '3 semprotan · hmm',
-      future: true,
-    ),
-  ];
+  final List<_MedicineSchedule> schedules = [];
 
   final List<_MedicineItem> medicines = [];
 
@@ -942,6 +890,83 @@ class _TrackerPageState extends State<TrackerPage> {
     );
   }
 
+  Future<void> _loadMedicines() async {
+    try {
+      final storedMedicines = await DatabaseHelper.instance.getAllMedicines();
+
+      if (!mounted) return;
+
+      final now = DateTime.now();
+      final today = DateUtils.dateOnly(now);
+
+      final loadedMedicines = <_MedicineItem>[];
+      final loadedSchedules = <_MedicineSchedule>[];
+
+      for (final medicine in storedMedicines) {
+        loadedMedicines.add(
+          _MedicineItem(
+            name: medicine.name,
+            schedule: '${medicine.doseSummary} · ${medicine.scheduleSummary}',
+            data: medicine,
+          ),
+        );
+
+        // Periksa periode aktif obat.
+        if (medicine.startDate != null &&
+            today.isBefore(DateUtils.dateOnly(medicine.startDate!))) {
+          continue;
+        }
+
+        if (!medicine.ongoing &&
+            medicine.endDate != null &&
+            today.isAfter(DateUtils.dateOnly(medicine.endDate!))) {
+          continue;
+        }
+
+        // Bangun jadwal dari database.
+        for (final time in medicine.schedules) {
+          final scheduledDateTime = DateTime(
+            now.year,
+            now.month,
+            now.day,
+            time.hour,
+            time.minute,
+          );
+
+          loadedSchedules.add(
+            _MedicineSchedule(
+              time: _formatMedicineTime(time),
+              name: medicine.name,
+              dose: medicine.strength.isEmpty
+                  ? medicine.doseSummary
+                  : medicine.strength,
+              detail: '${medicine.doseSummary} · ${medicine.rule}',
+              future: scheduledDateTime.isAfter(now),
+            ),
+          );
+        }
+      }
+
+      loadedSchedules.sort(
+        (a, b) => _timeToMinutes(a.time).compareTo(_timeToMinutes(b.time)),
+      );
+
+      setState(() {
+        medicines
+          ..clear()
+          ..addAll(loadedMedicines);
+
+        schedules
+          ..clear()
+          ..addAll(loadedSchedules);
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage('Gagal memuat data obat: $e');
+    }
+  }
+
   // TAMBAH OBAT
 
   Future<void> _addMedicine() async {
@@ -958,6 +983,8 @@ class _TrackerPageState extends State<TrackerPage> {
       // Periksa obat yang sudah tersimpan di database.
       final storedMedicines = await DatabaseHelper.instance.getAllMedicines();
 
+      if (!mounted) return;
+
       final alreadyExists = storedMedicines.any(
         (medicine) => medicine.name.toLowerCase() == result.name.toLowerCase(),
       );
@@ -968,44 +995,14 @@ class _TrackerPageState extends State<TrackerPage> {
       }
 
       // Simpan obat beserta jadwal ke SQLite.
-      final medicineId = await DatabaseHelper.instance.insertMedicine(result);
-
-      // Tambahkan ID SQLite ke model.
-      final savedMedicine = result.copyWith(id: medicineId);
+      await DatabaseHelper.instance.insertMedicine(result);
 
       if (!mounted) return;
 
-      // Perbarui tampilan Tracker.
-      setState(() {
-        medicines.add(
-          _MedicineItem(
-            name: savedMedicine.name,
-            schedule: '${savedMedicine.doseSummary} · '
-                '${savedMedicine.scheduleSummary}',
-            data: savedMedicine,
-          ),
-        );
+      // Muat ulang data dari database ke Tracker.
+      await _loadMedicines();
 
-        for (final time in savedMedicine.schedules) {
-          schedules.add(
-            _MedicineSchedule(
-              time: _formatMedicineTime(time),
-              name: savedMedicine.name,
-              dose: savedMedicine.strength.isEmpty
-                  ? savedMedicine.doseSummary
-                  : savedMedicine.strength,
-              detail: '${savedMedicine.doseSummary} · '
-                  '${savedMedicine.rule}',
-            ),
-          );
-        }
-
-        schedules.sort(
-          (a, b) => _timeToMinutes(a.time).compareTo(
-            _timeToMinutes(b.time),
-          ),
-        );
-      });
+      if (!mounted) return;
 
       _showMessage('Obat berhasil disimpan.');
     } catch (e) {
