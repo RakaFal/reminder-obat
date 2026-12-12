@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'add_medicine_detail_page.dart';
+import 'models/medicine_model.dart';
 
 const Color searchBlue = Color(0xFF399BE8);
 const Color searchDark = Color(0xFF35464B);
@@ -366,10 +367,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
                       color: searchGrey,
                     ),
                     onTap: () {
-                      Navigator.pop(
-                        context,
-                        medicine.name,
-                      );
+                      _openAddMedicine(medicine);
                     },
                   ),
                   if (index != results.length - 1)
@@ -420,15 +418,24 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
   }
 
   Future<void> _manualEntry() async {
-    final result = await Navigator.push<String>(
+    await _openAddMedicine();
+  }
+
+  Future<void> _openAddMedicine([
+    _MedicineCatalogItem? selected,
+  ]) async {
+    final result = await Navigator.push<MedicineModel>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const AddMedicineDetailPage(),
+      MaterialPageRoute<MedicineModel>(
+        builder: (context) => AddMedicineDetailPage(
+          initialName: selected?.name ?? '',
+          initialStrength: selected?.description ?? '',
+        ),
       ),
     );
 
-    if (result != null && result.trim().isNotEmpty && mounted) {
-      Navigator.pop(context, result.trim());
+    if (result != null && mounted) {
+      Navigator.pop<MedicineModel>(context, result);
     }
   }
 } // PENUTUP _SearchMedicinePageState

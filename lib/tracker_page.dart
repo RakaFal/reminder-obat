@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'search_medicine_page.dart';
+import 'models/medicine_model.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
 const Color trackerDark = Color(0xFF35464B);
@@ -810,34 +811,69 @@ class _TrackerPageState extends State<TrackerPage> {
   // TAMBAH OBAT
 
   Future<void> _addMedicine() async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<MedicineModel>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<MedicineModel>(
         builder: (context) => const SearchMedicinePage(),
       ),
     );
 
-    if (result != null && result.trim().isNotEmpty && mounted) {
-      final medicineName = result.trim();
+    if (result == null || !mounted) return;
 
-      setState(() {
-        final alreadyExists = medicines.any(
-          (medicine) =>
-              medicine.name.toLowerCase() ==
-              medicineName.toLowerCase(),
-        );
+    final alreadyExists = medicines.any(
+      (medicine) =>
+          medicine.name.toLowerCase() ==
+          result.name.toLowerCase(),
+    );
 
-        if (!alreadyExists) {
-          medicines.add(
-            _MedicineItem(
-              name: medicineName,
-              schedule: 'Belum ada jadwal',
-            ),
-          );
-        }
-      });
+    if (alreadyExists) {
+      _showMessage('Obat tersebut sudah ada dalam daftar.');
+      return;
     }
+
+    setState(() {
+      medicines.add(
+        _MedicineItem(
+          name: result.name,
+          schedule:
+              '${result.doseSummary} · ${result.scheduleSummary}',
+          data: result,
+        ),
+      );
+
+      for (final time in result.schedules) {
+        schedules.add(
+          _MedicineSchedule(
+            time: _formatMedicineTime(time),
+            name: result.name,
+            dose: result.strength.isEmpty
+                ? result.doseSummary
+                : result.strength,
+            detail: '${result.doseSummary} · ${result.rule}',
+          ),
+        );
+      }
+
+      schedules.sort(
+        (a, b) => _timeToMinutes(a.time)
+            .compareTo(_timeToMinutes(b.time)),
+      );
+    });
   }
+
+  String _formatMedicineTime(TimeOfDay time) {
+    return '${time.hour.toString().padLeft(2, '0')}.'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  int _timeToMinutes(String value) {
+    final parts = value.split('.');
+    final hour = int.tryParse(parts[0]) ?? 0;
+    final minute = int.tryParse(parts[1]) ?? 0;
+
+    return hour * 60 + minute;
+  }
+
 
 
   // KOMPONEN UMUM
@@ -892,8 +928,10 @@ class _MedicineItem {
   _MedicineItem({
     required this.name,
     required this.schedule,
+    this.data,
   });
 
   final String name;
   final String schedule;
+  final MedicineModel? data;
 }

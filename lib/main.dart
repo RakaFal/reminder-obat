@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tracker_page.dart';
 
 void main() {
   runApp(const ReminderObatApp());
@@ -256,9 +257,18 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 15),
           _blueAction(
             '+ Buat Pengingat Minum',
-            () => _showMessage('Fitur tambah pengingat akan dibuat.'),
+            _openTracker,
           ),
         ],
+      ),
+    );
+  }
+
+  void _openTracker() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const TrackerPage(),
       ),
     );
   }
@@ -289,7 +299,7 @@ class _HomePageState extends State<HomePage> {
             width: 92,
             height: 75,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.75),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
@@ -323,7 +333,9 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(width: 6),
         TextButton(
-          onPressed: () => _showMessage('Pengaturan akan dibuat.'),
+          onPressed: () {
+            _showMessage('Pengaturan akan dibuat.');
+          },
           child: const Text(
             'Atur',
             style: TextStyle(color: primaryBlue),
@@ -406,7 +418,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              Icon(
+              const Icon(
                 Icons.arrow_forward,
                 color: primaryBlue,
                 size: 20,
@@ -483,7 +495,10 @@ class _HomePageState extends State<HomePage> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFDFF5FF), Colors.white],
+          colors: [
+            Color(0xFFDFF5FF),
+            Colors.white,
+          ],
         ),
       ),
       child: Center(
@@ -540,7 +555,9 @@ class _HomePageState extends State<HomePage> {
               return Expanded(
                 child: InkWell(
                   onTap: () {
-                    setState(() => selectedIndex = index);
+                    setState(() {
+                      selectedIndex = index;
+                    });
                   },
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
