@@ -66,5 +66,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Reminder Obat membutuhkan akses alarm untuk mengingatkan jadwal minum obat Anda.</string>
+
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

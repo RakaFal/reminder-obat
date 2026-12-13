@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -56,6 +57,181 @@ class NotificationService {
     );
 
     return result;
+  }
+
+  static const MethodChannel _alarmChannel =
+      MethodChannel('reminder_obat/alarm');
+
+  String? _testAlarmId;
+
+  bool get alarmSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+// =====================================================
+// ALARMKIT
+// =====================================================
+
+  Future<bool> requestAlarmPermission() async {
+    if (!alarmSupported) return false;
+
+    final granted = await _alarmChannel.invokeMethod<bool>(
+      'requestPermission',
+    );
+
+    debugPrint('[AlarmKit] Permission: $granted');
+
+    return granted ?? false;
+  }
+
+  Future<String> scheduleAlarm({
+    required String title,
+    required DateTime scheduledDate,
+    bool repeating = false,
+  }) async {
+    if (!alarmSupported) {
+      throw UnsupportedError(
+        'Alarm hanya tersedia pada iOS yang mendukung AlarmKit.',
+      );
+    }
+
+    if (!scheduledDate.isAfter(DateTime.now())) {
+      throw ArgumentError(
+        'Waktu alarm harus berada di masa depan.',
+      );
+    }
+
+    final granted = await requestAlarmPermission();
+
+    if (!granted) {
+      throw StateError(
+        'Izin alarm belum diberikan.',
+      );
+    }
+
+    final alarmId = await _alarmChannel.invokeMethod<String>(
+      'scheduleAlarm',
+      {
+        'title': title,
+        'timestamp': scheduledDate.millisecondsSinceEpoch,
+        'repeating': repeating,
+      },
+    );
+
+    if (alarmId == null || alarmId.isEmpty) {
+      throw StateError('Alarm gagal dijadwalkan.');
+    }
+
+    debugPrint('[AlarmKit] Alarm ID: $alarmId');
+    debugPrint('[AlarmKit] Title: $title');
+    debugPrint('[AlarmKit] Schedule: $scheduledDate');
+
+    return alarmId;
+  }
+
+  Future<void> cancelAlarm(String id) async {
+    if (!alarmSupported) return;
+
+    await _alarmChannel.invokeMethod<bool>(
+      'cancelAlarm',
+      {
+        'id': id,
+      },
+    );
+
+    debugPrint('[AlarmKit] Cancelled: $id');
+  }
+
+  Future<List<String>> getPendingAlarms() async {
+    if (!alarmSupported) return [];
+
+    final alarms = await _alarmChannel.invokeListMethod<String>('getAlarms');
+
+    return alarms ?? [];
+  }
+
+  // =====================================================
+  // TEST ALARM
+  // =====================================================
+
+  Future<String> testAlarm() async {
+    final pending = await getPendingAlarms();
+
+    if (_testAlarmId != null && pending.contains(_testAlarmId)) {
+      await cancelAlarm(_testAlarmId!);
+    }
+
+    final scheduledDate = DateTime.now().add(
+      const Duration(seconds: 20),
+    );
+
+    _testAlarmId = await scheduleAlarm(
+      title: 'Tes Alarm Minum Obat',
+      scheduledDate: scheduledDate,
+    );
+
+    final alarms = await getPendingAlarms();
+
+    debugPrint(
+      '[AlarmKit] Total registered alarms: ${alarms.length}',
+    );
+
+    return _testAlarmId!;
+  }
+
+// =====================================================
+// FULLSCREEN ALARM
+// =====================================================
+
+  Future<List<Map<String, String>>> getAlertingAlarms() async {
+    if (!alarmSupported) return [];
+
+    final alarms = await _alarmChannel.invokeListMethod<dynamic>(
+      'getAlertingAlarms',
+    );
+
+    if (alarms == null) return [];
+
+    return alarms
+        .map(
+          (alarm) => Map<String, String>.from(
+            alarm as Map,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> stopAlarm(String id) async {
+    if (!alarmSupported) return;
+
+    final success = await _alarmChannel.invokeMethod<bool>(
+      'stopAlarm',
+      {
+        'id': id,
+      },
+    );
+
+    if (success != true) {
+      throw StateError('Alarm gagal dihentikan.');
+    }
+
+    debugPrint('[AlarmKit] Alarm stopped: $id');
+  }
+
+  Future<void> snoozeAlarm(String id) async {
+    if (!alarmSupported) return;
+
+    final success = await _alarmChannel.invokeMethod<bool>(
+      'snoozeAlarm',
+      {
+        'id': id,
+      },
+    );
+
+    if (success != true) {
+      throw StateError('Alarm gagal ditunda.');
+    }
+
+    debugPrint('[AlarmKit] Alarm snoozed: $id');
   }
 
   // =====================================================

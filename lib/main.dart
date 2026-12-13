@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
+import 'alarm_page.dart';
 import 'tracker_page.dart';
 import 'services/notification_service.dart';
 
@@ -19,12 +21,206 @@ const Color lightBlue = Color(0xFFE7F8FD);
 const Color darkText = Color(0xFF35464B);
 const Color mutedText = Color(0xFF929B9E);
 
-class ReminderObatApp extends StatelessWidget {
+class ReminderObatApp extends StatefulWidget {
   const ReminderObatApp({super.key});
+
+  @override
+  State<ReminderObatApp> createState() => _ReminderObatAppState();
+}
+
+class _ReminderObatAppState extends State<ReminderObatApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  Timer? _alarmTimer;
+
+  bool _checkingAlarm = false;
+  bool _handlingAlarmAction = false;
+  bool _appActive = true;
+
+  String? _activeAlarmId;
+
+  Route<void>? _alarmRoute;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
+    _appActive =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+    _startAlarmMonitor();
+  }
+
+  void _startAlarmMonitor() {
+    _alarmTimer?.cancel();
+
+    if (!_appActive) return;
+
+    if (!NotificationService.instance.alarmSupported) {
+      return;
+    }
+
+    _alarmTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _checkAlarm(),
+    );
+
+    _checkAlarm();
+  }
+
+  @override
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
+    _appActive = state == AppLifecycleState.resumed;
+
+    if (_appActive) {
+      _startAlarmMonitor();
+    } else {
+      _alarmTimer?.cancel();
+    }
+  }
+
+  Future<void> _checkAlarm() async {
+    if (!mounted || !_appActive || _checkingAlarm || _handlingAlarmAction) {
+      return;
+    }
+
+    _checkingAlarm = true;
+
+    try {
+      final alarms = await NotificationService.instance.getAlertingAlarms();
+
+      if (!mounted || !_appActive) return;
+
+      // Tutup halaman jika alarm dihentikan
+      // melalui antarmuka native iOS.
+      if (_activeAlarmId != null) {
+        final stillAlerting = alarms.any(
+          (alarm) => alarm['id'] == _activeAlarmId,
+        );
+
+        if (!stillAlerting) {
+          _closeAlarmPage();
+        }
+
+        return;
+      }
+
+      if (alarms.isEmpty) return;
+
+      final alarm = alarms.first;
+      final id = alarm['id'];
+
+      if (id == null || id.isEmpty) return;
+
+      _showAlarmPage(
+        id: id,
+        title: alarm['title'] ?? 'Pengingat Minum Obat',
+      );
+    } catch (error) {
+      debugPrint('[AlarmKit] Monitor error: $error');
+
+      // Hindari polling error terus-menerus.
+      _alarmTimer?.cancel();
+    } finally {
+      _checkingAlarm = false;
+    }
+  }
+
+  void _showAlarmPage({
+    required String id,
+    required String title,
+  }) {
+    if (_activeAlarmId != null) return;
+
+    final navigator = _navigatorKey.currentState;
+
+    if (navigator == null) return;
+
+    _activeAlarmId = id;
+
+    final route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => AlarmPage(
+        title: title,
+        onStop: () => _handleAlarmAction(
+          id: id,
+          snooze: false,
+        ),
+        onSnooze: () => _handleAlarmAction(
+          id: id,
+          snooze: true,
+        ),
+      ),
+    );
+
+    _alarmRoute = route;
+
+    navigator.push<void>(route).whenComplete(() {
+      if (_alarmRoute == route) {
+        _alarmRoute = null;
+        _activeAlarmId = null;
+      }
+    });
+
+    debugPrint('[AlarmKit] Fullscreen opened: $id');
+  }
+
+  Future<void> _handleAlarmAction({
+    required String id,
+    required bool snooze,
+  }) async {
+    if (_handlingAlarmAction) return;
+
+    _handlingAlarmAction = true;
+
+    try {
+      final service = NotificationService.instance;
+
+      if (snooze) {
+        await service.snoozeAlarm(id);
+      } else {
+        await service.stopAlarm(id);
+      }
+
+      if (mounted) {
+        _closeAlarmPage();
+      }
+    } finally {
+      _handlingAlarmAction = false;
+    }
+  }
+
+  void _closeAlarmPage() {
+    final route = _alarmRoute;
+
+    _alarmRoute = null;
+    _activeAlarmId = null;
+
+    if (route != null && route.isActive) {
+      _navigatorKey.currentState?.removeRoute(route);
+    }
+
+    debugPrint('[AlarmKit] Fullscreen closed');
+  }
+
+  @override
+  void dispose() {
+    _alarmTimer?.cancel();
+
+    WidgetsBinding.instance.removeObserver(this);
+
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Reminder Obat',
       theme: ThemeData(
@@ -105,18 +301,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final service = NotificationService.instance;
 
+      // Notifikasi awal.
       await service.showTestNotification();
 
-      final count = await service.testNotification();
+      // Alarm berbunyi 20 detik kemudian.
+      final alarmId = await service.testAlarm();
 
-      await service.printPendingNotifications();
+      debugPrint('[AlarmKit] Test ID: $alarmId');
 
-      message = 'Tes dikirim. Tunggu notifikasi kedua dalam 10 detik. '
-          'Jadwal obat: $count.';
+      message = 'Notifikasi dikirim. Alarm dijadwalkan dalam 20 detik.';
     } catch (error) {
-      debugPrint('Notification test failed: $error');
+      debugPrint('[AlarmKit] Test failed: $error');
 
-      message = 'Tes notifikasi gagal: $error';
+      message = 'Tes alarm gagal: $error';
     }
 
     if (!mounted) return;
