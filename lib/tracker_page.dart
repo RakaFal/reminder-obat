@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'database/database_helper.dart';
 import 'services/notification_service.dart';
@@ -23,6 +24,9 @@ class _TrackerPageState extends State<TrackerPage> {
   late DateTime selectedDate;
   late DateTime visibleMonth;
 
+  Timer? _refreshTimer;
+  DateTime? _lastRefreshMinute;
+
   @override
   void initState() {
     super.initState();
@@ -35,6 +39,34 @@ class _TrackerPageState extends State<TrackerPage> {
     );
 
     _loadMedicines();
+
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        if (!mounted) return;
+
+        final now = DateTime.now();
+
+        final currentMinute = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          now.hour,
+          now.minute,
+        );
+
+        if (_lastRefreshMinute != currentMinute) {
+          _lastRefreshMinute = currentMinute;
+          _loadMedicines();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   List<DateTime> get weekDays {

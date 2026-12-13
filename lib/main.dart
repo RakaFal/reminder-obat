@@ -93,6 +93,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int selectedIndex = 0;
   bool showNotification = true;
+  bool _testingNotification = false;
+
+  Future<void> _testNotification() async {
+    if (_testingNotification) return;
+
+    setState(() => _testingNotification = true);
+
+    String message;
+
+    try {
+      final service = NotificationService.instance;
+
+      await service.showTestNotification();
+
+      final count = await service.testNotification();
+
+      await service.printPendingNotifications();
+
+      message = 'Tes dikirim. Tunggu notifikasi kedua dalam 10 detik. '
+          'Jadwal obat: $count.';
+    } catch (error) {
+      debugPrint('Notification test failed: $error');
+
+      message = 'Tes notifikasi gagal: $error';
+    }
+
+    if (!mounted) return;
+
+    setState(() => _testingNotification = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,6 +292,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Tes notifikasi',
+            onPressed: _testingNotification ? null : _testNotification,
+            icon: const Icon(
+              Icons.notifications_active_outlined,
+              size: 20,
+            ),
+            color: primaryBlue,
           ),
           IconButton(
             onPressed: () {
