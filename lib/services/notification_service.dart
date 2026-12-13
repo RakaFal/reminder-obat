@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -14,18 +15,65 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
 
-  bool _initialized = false;
+  Future<void>? _initialization;
+  Future<void> _queue = Future<void>.value();
 
   static const int _maxPendingNotifications = 60;
   static const int _horizonDays = 30;
+  static const int _testId = 0;
+  static const int _instantTestId = 2147483647;
 
-  // =========================================================
+  bool get supported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
+
+  static const NotificationDetails _details = NotificationDetails(
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBanner: true,
+      presentList: true,
+      presentSound: true,
+      presentBadge: false,
+    ),
+    android: AndroidNotificationDetails(
+      'medicine_reminders',
+      'Pengingat Minum Obat',
+      channelDescription: 'Pengingat jadwal konsumsi obat',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  Future<T> _serialized<T>(
+    Future<T> Function() action,
+  ) {
+    final result = _queue.then((_) => action());
+
+    _queue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+
+    return result;
+  }
+
+  // =====================================================
   // INITIALIZATION
-  // =========================================================
+  // =====================================================
 
   Future<void> initialize() async {
-    if (_initialized) return;
+    if (!supported) return;
 
+    try {
+      await (_initialization ??= _initialize());
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize() async {
     tz_data.initializeTimeZones();
 
     final timezoneInfo = await FlutterTimezone.getLocalTimezone();
@@ -34,48 +82,62 @@ class NotificationService {
       tz.getLocation(timezoneInfo.identifier),
     );
 
-    const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
-
-    const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-
     const settings = InitializationSettings(
-      android: androidSettings,
-      iOS: iosSettings,
+      android: AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      ),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+        defaultPresentAlert: true,
+        defaultPresentBanner: true,
+        defaultPresentList: true,
+        defaultPresentSound: true,
+        defaultPresentBadge: false,
+      ),
     );
 
     await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: (response) {
-        // Navigasi ke Detail Obat akan diintegrasikan berikutnya.
+        debugPrint(
+          '[Notification] Tapped: ${response.payload}',
+        );
       },
     );
 
-    _initialized = true;
+    debugPrint('[Notification] Initialized');
+    debugPrint('[Notification] Timezone: ${tz.local.name}');
+    debugPrint(
+      '[Notification] Local time: ${tz.TZDateTime.now(tz.local)}',
+    );
   }
 
-  // =========================================================
-  // REQUEST PERMISSION
-  // =========================================================
+  // =====================================================
+  // PERMISSION
+  // =====================================================
 
   Future<bool> requestPermission() async {
+    if (!supported) return false;
+
     await initialize();
 
     final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
 
     if (iosPlugin != null) {
-      return await iosPlugin.requestPermissions(
-            alert: true,
-            badge: true,
-            sound: true,
-          ) ??
-          false;
+      final granted = await iosPlugin.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      debugPrint(
+        '[Notification] iOS permission: $granted',
+      );
+
+      return granted ?? false;
     }
 
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
@@ -88,28 +150,104 @@ class NotificationService {
     return false;
   }
 
-  // =========================================================
-  // SYNC ALL MEDICINE NOTIFICATIONS
-  // =========================================================
+  // =====================================================
+  // IMMEDIATE NOTIFICATION TEST
+  // =====================================================
 
-  Future<int> syncAllMedicineNotifications() async {
+  Future<void> showTestNotification() async {
+    if (!await requestPermission()) {
+      throw StateError('Izin notifikasi belum diberikan.');
+    }
+
+    await _serialized(() async {
+      await _plugin.show(
+        id: _instantTestId,
+        title: 'Tes Notifikasi',
+        body: 'Notifikasi langsung berhasil dikirim.',
+        notificationDetails: _details,
+        payload: 'test:instant',
+      );
+
+      debugPrint(
+        '[Notification] Immediate test submitted',
+      );
+    });
+  }
+
+  // =====================================================
+  // SCHEDULED NOTIFICATION TEST
+  // =====================================================
+
+  Future<int> testNotification() async {
+    if (!await requestPermission()) {
+      throw StateError('Izin notifikasi belum diberikan.');
+    }
+
+    return _serialized(() async {
+      await _plugin.cancel(id: _testId);
+
+      final scheduledDate =
+          tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
+
+      await _plugin.zonedSchedule(
+        id: _testId,
+        title: 'Tes Notifikasi Terjadwal',
+        body: 'Ini adalah tes pengingat setelah 10 detik.',
+        scheduledDate: scheduledDate,
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: 'test:scheduled',
+      );
+
+      final pending = await _plugin.pendingNotificationRequests();
+
+      debugPrint(
+        '[Notification] Test scheduled: $scheduledDate',
+      );
+
+      debugPrint(
+        '[Notification] Pending count: ${pending.length}',
+      );
+
+      if (!pending.any((item) => item.id == _testId)) {
+        throw StateError(
+          'Jadwal tes tidak ditemukan pada sistem iOS.',
+        );
+      }
+
+      return pending.where((item) => item.id != _testId).length;
+    });
+  }
+
+  // =====================================================
+  // SYNCHRONIZE MEDICINE REMINDERS
+  // =====================================================
+
+  Future<int> syncAllMedicineNotifications() {
+    return _serialized(_sync);
+  }
+
+  Future<int> _sync() async {
+    if (!supported) return 0;
+
     await initialize();
-
-    // Hapus jadwal notifikasi lama sebelum membuat jadwal baru.
-    await _plugin.cancelAll();
 
     final medicines = await DatabaseHelper.instance.getAllMedicines();
 
-    final now = DateTime.now();
+    final now = tz.TZDateTime.now(tz.local);
 
-    final today = DateTime(
+    final today = tz.TZDateTime(
+      tz.local,
       now.year,
       now.month,
       now.day,
     );
 
-    final horizonEnd = today.add(
-      const Duration(days: _horizonDays),
+    final horizonEnd = tz.TZDateTime(
+      tz.local,
+      today.year,
+      today.month,
+      today.day + _horizonDays,
     );
 
     final jobs = <_NotificationJob>[];
@@ -135,34 +273,84 @@ class NotificationService {
 
       if (firstDay.isAfter(lastDay)) continue;
 
-      for (DateTime day = firstDay;
-          !day.isAfter(lastDay);
-          day = day.add(const Duration(days: 1))) {
-        for (int index = 0; index < medicine.schedules.length; index++) {
-          final schedule = medicine.schedules[index];
+      for (int index = 0; index < medicine.schedules.length; index++) {
+        final schedule = medicine.schedules[index];
 
-          final mode = index < medicine.reminderModes.length
-              ? medicine.reminderModes[index]
-              : 'Tepat waktu';
+        final mode = index < medicine.reminderModes.length
+            ? medicine.reminderModes[index]
+            : 'Tepat waktu';
 
-          final leadMinutes = _getLeadMinutes(mode);
+        final leadMinutes = _getLeadMinutes(mode);
 
-          final scheduledDate = DateTime(
+        final canRepeat = medicine.ongoing && !startDay.isAfter(today);
+
+        if (canRepeat) {
+          var day = today;
+
+          var reminderDate = tz.TZDateTime(
+            tz.local,
             day.year,
             day.month,
             day.day,
             schedule.hour,
             schedule.minute,
-          );
-
-          final reminderDate = scheduledDate.subtract(
+          ).subtract(
             Duration(minutes: leadMinutes),
           );
 
-          // Jangan mengirim pengingat sebelum tanggal mulai.
-          if (reminderDate.isBefore(startDay)) continue;
+          while (
+              !reminderDate.isAfter(now) || reminderDate.isBefore(startDay)) {
+            day = tz.TZDateTime(
+              tz.local,
+              day.year,
+              day.month,
+              day.day + 1,
+            );
 
-          // Abaikan jadwal yang sudah lewat.
+            reminderDate = tz.TZDateTime(
+              tz.local,
+              day.year,
+              day.month,
+              day.day,
+              schedule.hour,
+              schedule.minute,
+            ).subtract(
+              Duration(minutes: leadMinutes),
+            );
+          }
+
+          jobs.add(
+            _NotificationJob(
+              medicine: medicine,
+              scheduleIndex: index,
+              scheduledDate: reminderDate,
+              repeating: true,
+            ),
+          );
+
+          continue;
+        }
+
+        for (var day = firstDay;
+            !day.isAfter(lastDay);
+            day = tz.TZDateTime(
+          tz.local,
+          day.year,
+          day.month,
+          day.day + 1,
+        )) {
+          final reminderDate = tz.TZDateTime(
+            tz.local,
+            day.year,
+            day.month,
+            day.day,
+            schedule.hour,
+            schedule.minute,
+          ).subtract(
+            Duration(minutes: leadMinutes),
+          );
+
+          if (reminderDate.isBefore(startDay)) continue;
           if (!reminderDate.isAfter(now)) continue;
 
           jobs.add(
@@ -170,81 +358,144 @@ class NotificationService {
               medicine: medicine,
               scheduleIndex: index,
               scheduledDate: reminderDate,
+              repeating: false,
             ),
           );
         }
       }
     }
 
-    // Jadwalkan notifikasi yang paling dekat terlebih dahulu.
     jobs.sort(
       (a, b) => a.scheduledDate.compareTo(b.scheduledDate),
     );
 
-    final selectedJobs = jobs.take(
-      _maxPendingNotifications,
-    );
+    final selectedJobs = jobs.take(_maxPendingNotifications).toList();
 
-    int scheduledCount = 0;
+    final desiredIds = selectedJobs.map(_notificationId).toSet();
 
-    for (final job in selectedJobs) {
-      final medicine = job.medicine;
+    final existing = await _plugin.pendingNotificationRequests();
 
-      await _plugin.zonedSchedule(
-        id: _notificationId(
-          medicine.id!,
-          job.scheduleIndex,
-          job.scheduledDate,
-        ),
-        title: 'Pengingat Minum Obat',
-        body: '${medicine.name} · ${medicine.doseSummary}',
-        scheduledDate: tz.TZDateTime.from(
-          job.scheduledDate,
-          tz.local,
-        ),
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'medicine_reminders',
-            'Pengingat Minum Obat',
-            channelDescription: 'Pengingat jadwal konsumsi obat',
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: DarwinNotificationDetails(
-            presentAlert: true,
-            presentBadge: true,
-            presentSound: true,
-          ),
-        ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: 'medicine:${medicine.id}',
-      );
+    // Hapus jadwal yang tidak diperlukan.
+    // Jangan menghapus jadwal tes.
 
-      scheduledCount++;
+    for (final request in existing) {
+      if (request.id != _testId &&
+          request.id != _instantTestId &&
+          !desiredIds.contains(request.id)) {
+        await _plugin.cancel(id: request.id);
+      }
     }
 
-    return scheduledCount;
+    int failedCount = 0;
+
+    for (final job in selectedJobs) {
+      if (!job.scheduledDate.isAfter(
+        tz.TZDateTime.now(tz.local),
+      )) {
+        continue;
+      }
+
+      try {
+        await _plugin.zonedSchedule(
+          id: _notificationId(job),
+          title: 'Pengingat Minum Obat',
+          body: '${job.medicine.name} - '
+              '${job.medicine.doseSummary}',
+          scheduledDate: job.scheduledDate,
+          notificationDetails: _details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents:
+              job.repeating ? DateTimeComponents.time : null,
+          payload: 'medicine:${job.medicine.id}',
+        );
+
+        debugPrint(
+          '[Notification] ${job.medicine.name} '
+          '| ${job.scheduledDate} '
+          '| repeating: ${job.repeating}',
+        );
+      } catch (error) {
+        failedCount++;
+
+        debugPrint(
+          '[Notification] Scheduling failed: '
+          '${job.medicine.name} - $error',
+        );
+      }
+    }
+
+    final pending = await _plugin.pendingNotificationRequests();
+
+    final count = pending.where((item) => desiredIds.contains(item.id)).length;
+
+    debugPrint(
+      '[Notification] Sync complete: $count pending',
+    );
+
+    debugPrint(
+      '[Notification] Failed schedules: $failedCount',
+    );
+
+    if (failedCount > 0) {
+      throw StateError(
+        '$failedCount jadwal gagal didaftarkan. '
+        '$count jadwal masih terdaftar.',
+      );
+    }
+
+    return count;
   }
 
-  // =========================================================
+  // =====================================================
   // CANCEL AND REFRESH
-  // =========================================================
+  // =====================================================
 
-  Future<void> cancelAllNotifications() async {
-    await initialize();
-    await _plugin.cancelAll();
+  Future<void> cancelAllNotifications() {
+    return _serialized(() async {
+      if (!supported) return;
+
+      await initialize();
+      await _plugin.cancelAll();
+
+      debugPrint('[Notification] All reminders cancelled');
+    });
   }
 
-  Future<int> refreshNotifications() async {
+  Future<int> refreshNotifications() {
     return syncAllMedicineNotifications();
   }
 
-  // =========================================================
-  // HELPER
-  // =========================================================
+  // =====================================================
+  // DEBUGGING
+  // =====================================================
 
-  DateTime _dateOnly(DateTime date) {
-    return DateTime(
+  Future<void> printPendingNotifications() async {
+    if (!supported) return;
+
+    await initialize();
+
+    final pending = await _plugin.pendingNotificationRequests();
+
+    debugPrint(
+      '[Notification] Total pending: ${pending.length}',
+    );
+
+    for (final item in pending) {
+      debugPrint(
+        '[Notification] ID: ${item.id} '
+        '| Title: ${item.title} '
+        '| Body: ${item.body}',
+      );
+    }
+  }
+
+  // =====================================================
+  // HELPERS
+  // =====================================================
+
+  tz.TZDateTime _dateOnly(DateTime date) {
+    return tz.TZDateTime(
+      tz.local,
       date.year,
       date.month,
       date.day,
@@ -252,8 +503,6 @@ class NotificationService {
   }
 
   int _getLeadMinutes(String mode) {
-    if (mode == 'Tepat waktu') return 0;
-
     final match = RegExp(
       r'^(\d+)\s+menit sebelumnya$',
     ).firstMatch(mode);
@@ -261,13 +510,13 @@ class NotificationService {
     return int.tryParse(match?.group(1) ?? '') ?? 0;
   }
 
-  int _notificationId(
-    int medicineId,
-    int scheduleIndex,
-    DateTime date,
-  ) {
-    final key = '$medicineId-$scheduleIndex-'
-        '${date.year}-${date.month}-${date.day}';
+  int _notificationId(_NotificationJob job) {
+    final date = job.scheduledDate;
+
+    final suffix =
+        job.repeating ? 'daily' : '${date.year}-${date.month}-${date.day}';
+
+    final key = '${job.medicine.id}-${job.scheduleIndex}-$suffix';
 
     var hash = 0x811c9dc5;
 
@@ -276,22 +525,24 @@ class NotificationService {
       hash = (hash * 0x01000193) & 0x7fffffff;
     }
 
-    return hash == 0 ? 1 : hash;
+    if (hash == 0 || hash == _instantTestId) {
+      return 1;
+    }
+
+    return hash;
   }
 }
-
-// =========================================================
-// NOTIFICATION JOB
-// =========================================================
 
 class _NotificationJob {
   final MedicineModel medicine;
   final int scheduleIndex;
-  final DateTime scheduledDate;
+  final tz.TZDateTime scheduledDate;
+  final bool repeating;
 
   const _NotificationJob({
     required this.medicine,
     required this.scheduleIndex,
     required this.scheduledDate,
+    required this.repeating,
   });
 }
