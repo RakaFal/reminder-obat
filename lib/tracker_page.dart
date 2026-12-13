@@ -10,8 +10,18 @@ import 'weekly_summary_page.dart';
 import 'barrier_pattern_page.dart';
 
 const Color trackerBlue = Color(0xFF399BE8);
-const Color trackerDark = Color(0xFF35464B);
-const Color trackerGrey = Color(0xFF929B9E);
+const Color trackerDark = Color(0xFF172126);
+const Color trackerGrey = Color(0xFF626D75);
+const Color trackerMuted = Color(0xFF78838C);
+
+const Color trackerGreen = Color(0xFF27865C);
+const Color trackerGreenBg = Color(0xFFE7F5ED);
+
+const Color trackerYellow = Color(0xFFFFD65A);
+const Color trackerYellowBg = Color(0xFFFFF4D6);
+
+const Color trackerBlueBg = Color(0xFFE7F3FC);
+const Color trackerDivider = Color(0xFFE2E8ED);
 
 class TrackerPage extends StatefulWidget {
   const TrackerPage({super.key});
@@ -21,6 +31,49 @@ class TrackerPage extends StatefulWidget {
 }
 
 class _TrackerPageState extends State<TrackerPage> {
+  String _displayStatus(
+    String? savedStatus,
+    DateTime scheduledAt,
+    DateTime now,
+  ) {
+    if (savedStatus == 'Sudah diminum' || savedStatus == 'Sudah dikonsumsi') {
+      return 'Sudah dikonsumsi';
+    }
+
+    if (savedStatus == 'Belum diminum' ||
+        savedStatus == 'Belum dikonsumsi' ||
+        savedStatus == 'Tidak tersedia') {
+      return 'Belum dikonsumsi';
+    }
+
+    if (scheduledAt.isAfter(now)) {
+      return 'Dijadwalkan';
+    }
+
+    return 'Belum dikonsumsi';
+  }
+
+  String getDisplayStatus(
+    String? savedStatus,
+    DateTime scheduledDateTime,
+  ) {
+    if (savedStatus == 'Sudah diminum' || savedStatus == 'Sudah dikonsumsi') {
+      return 'Sudah dikonsumsi';
+    }
+
+    if (savedStatus == 'Belum diminum' ||
+        savedStatus == 'Tidak tersedia' ||
+        savedStatus == 'Belum dikonsumsi') {
+      return 'Belum dikonsumsi';
+    }
+
+    if (scheduledDateTime.isAfter(DateTime.now())) {
+      return 'Dijadwalkan';
+    }
+
+    return 'Belum dikonsumsi';
+  }
+
   late DateTime selectedDate;
   late DateTime visibleMonth;
 
@@ -70,13 +123,13 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   List<DateTime> get weekDays {
-    final monday = selectedDate.subtract(
-      Duration(days: selectedDate.weekday - 1),
+    final start = selectedDate.subtract(
+      const Duration(days: 3),
     );
 
     return List.generate(
       7,
-      (index) => monday.add(Duration(days: index)),
+      (index) => start.add(Duration(days: index)),
     );
   }
 
@@ -132,16 +185,12 @@ class _TrackerPageState extends State<TrackerPage> {
       schedules.where((item) => !item.future).toList();
 
   int get completed =>
-      dueSchedules.where((item) => item.status == 'Sudah diminum').length;
+      schedules.where((s) => s.status == 'Sudah dikonsumsi').length;
 
   int get notTaken =>
-      dueSchedules.where((item) => item.status == 'Belum diminum').length;
+      schedules.where((s) => s.status == 'Belum dikonsumsi').length;
 
-  int get unavailable =>
-      dueSchedules.where((item) => item.status == 'Tidak tersedia').length;
-
-  int get unrecorded =>
-      dueSchedules.where((item) => item.status == 'Belum dicatat').length;
+  int get scheduled => schedules.where((s) => s.status == 'Dijadwalkan').length;
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +208,7 @@ class _TrackerPageState extends State<TrackerPage> {
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
-          'Tracker Minum Obat',
+          'Tracker Konsumsi Obat',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w600,
@@ -191,17 +240,6 @@ class _TrackerPageState extends State<TrackerPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                'Tanggal dipilih, ${selectedDate.day} '
-                '${months[selectedDate.month - 1]} '
-                '${selectedDate.year}',
-                style: const TextStyle(
-                  color: trackerDark,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
               _buildCalendar(),
               const SizedBox(height: 16),
               _buildSummary(),
@@ -259,11 +297,71 @@ class _TrackerPageState extends State<TrackerPage> {
     return Column(
       children: [
         Row(
-          children: List.generate(weekDays.length, (index) {
+          children: [
+            Expanded(
+              child: Text(
+                '${months[selectedDate.month - 1]} ${selectedDate.year}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: trackerDark,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final today = DateUtils.dateOnly(DateTime.now());
+
+                setState(() {
+                  selectedDate = today;
+                  visibleMonth = DateTime(
+                    today.year,
+                    today.month,
+                  );
+                });
+
+                _loadMedicines();
+              },
+              child: const Text(
+                'Hari Ini',
+                style: TextStyle(color: trackerBlue),
+              ),
+            ),
+            IconButton(
+              onPressed: () {
+                setState(() {
+                  selectedDate = selectedDate.subtract(
+                    const Duration(days: 7),
+                  );
+                });
+                _loadMedicines();
+              },
+              icon: const Icon(Icons.chevron_left),
+            ),
+            IconButton(
+              onPressed: () {
+                setState(() {
+                  selectedDate = selectedDate.add(
+                    const Duration(days: 7),
+                  );
+                });
+                _loadMedicines();
+              },
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        Row(
+          children: List.generate(7, (index) {
             final date = weekDays[index];
 
             final selected = DateUtils.isSameDay(
               selectedDate,
+              date,
+            );
+
+            final isToday = DateUtils.isSameDay(
+              DateTime.now(),
               date,
             );
 
@@ -272,16 +370,29 @@ class _TrackerPageState extends State<TrackerPage> {
                 onTap: () {
                   setState(() {
                     selectedDate = date;
-                    visibleMonth = DateTime(date.year, date.month);
+                    visibleMonth = DateTime(
+                      date.year,
+                      date.month,
+                    );
                   });
+
                   _loadMedicines();
                 },
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: selected ? trackerBlue : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
+                    color: selected ? trackerBlue : Colors.white,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: isToday && !selected
+                          ? trackerBlue
+                          : Colors.transparent,
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -289,19 +400,19 @@ class _TrackerPageState extends State<TrackerPage> {
                         weekdays[date.weekday - 1],
                         style: TextStyle(
                           fontSize: 10,
-                          color: selected ? Colors.white : trackerGrey,
+                          color: selected ? Colors.white : trackerMuted,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 7),
                       Text(
                         '${date.day}',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: selected ? Colors.white : trackerDark,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Icon(
                         Icons.circle,
                         size: 4,
@@ -321,77 +432,97 @@ class _TrackerPageState extends State<TrackerPage> {
   // RINGKASAN KONSUMSI
 
   Widget _buildSummary() {
+    final total = schedules.length;
+
     return Container(
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(16),
       decoration: _decoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '$completed',
-                style: const TextStyle(
-                  fontSize: 22,
-                  color: trackerDark,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                ' dari ${dueSchedules.length}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: trackerGrey,
-                ),
-              ),
-            ],
-          ),
           const Text(
-            'jadwal tercatat sudah diminum',
+            'Ringkasan Konsumsi',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
               color: trackerDark,
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            '$unrecorded jadwal belum dicatat.',
-            style: const TextStyle(
-              fontSize: 10,
-              color: trackerGrey,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 15,
-            runSpacing: 9,
+          const SizedBox(height: 16),
+          Row(
             children: [
-              _summaryItem(
-                Icons.check_circle_outline,
-                'Sudah diminum',
-                completed,
-                Colors.green,
+              Expanded(
+                child: _summaryItem(
+                  Icons.check_circle,
+                  'Sudah dikonsumsi',
+                  completed,
+                  trackerGreen,
+                ),
               ),
-              _summaryItem(
-                Icons.remove_circle_outline,
-                'Belum diminum',
-                notTaken,
-                trackerGrey,
+              Expanded(
+                child: _summaryItem(
+                  Icons.remove_circle,
+                  'Belum dikonsumsi',
+                  notTaken,
+                  trackerYellow,
+                ),
               ),
-              _summaryItem(
-                Icons.warning_amber_outlined,
-                'Tidak tersedia',
-                unavailable,
-                Colors.orange,
-              ),
-              _summaryItem(
-                Icons.circle_outlined,
-                'Belum dicatat',
-                unrecorded,
-                trackerGrey,
+              Expanded(
+                child: _summaryItem(
+                  Icons.access_time,
+                  'Dijadwalkan',
+                  scheduled,
+                  trackerBlue,
+                ),
               ),
             ],
+          ),
+          const SizedBox(height: 17),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Row(
+              children: [
+                if (completed > 0)
+                  Expanded(
+                    flex: completed,
+                    child: Container(
+                      height: 7,
+                      color: trackerGreen,
+                    ),
+                  ),
+                if (notTaken > 0)
+                  Expanded(
+                    flex: notTaken,
+                    child: Container(
+                      height: 7,
+                      color: const Color(0xFFEBC45D),
+                    ),
+                  ),
+                if (scheduled > 0)
+                  Expanded(
+                    flex: scheduled,
+                    child: Container(
+                      height: 7,
+                      color: trackerBlue,
+                    ),
+                  ),
+                if (total == 0)
+                  Expanded(
+                    child: Container(
+                      height: 7,
+                      color: trackerDivider,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(
+            '$total jadwal konsumsi',
+            style: const TextStyle(
+              fontSize: 11,
+              color: trackerMuted,
+            ),
           ),
         ],
       ),
@@ -404,149 +535,149 @@ class _TrackerPageState extends State<TrackerPage> {
     int value,
     Color color,
   ) {
-    return SizedBox(
-      width: 135,
-      child: Row(
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9,
-                color: trackerDark,
-              ),
-            ),
+    return Column(
+      children: [
+        Icon(icon, size: 21, color: color),
+        const SizedBox(height: 8),
+        Text(
+          '$value',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+            color: color,
           ),
-          Text(
-            '$value',
-            style: const TextStyle(
-              fontSize: 10,
-              color: trackerDark,
-              fontWeight: FontWeight.bold,
-            ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 10,
+            color: trackerDark,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // DAFTAR JADWAL
 
   Widget _buildScheduleCard(_MedicineSchedule schedule) {
+    final isRecorded = schedule.intakeRecordId != null;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 9),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: _decoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(11, 11, 11, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      schedule.time,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: trackerDark,
+            padding: const EdgeInsets.fromLTRB(15, 14, 15, 12),
+            child: InkWell(
+              onTap: schedule.future ? null : () => _recordSchedule(schedule),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        schedule.time,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: trackerDark,
+                        ),
                       ),
+                      const SizedBox(width: 10),
+                      _statusChip(schedule),
+                      const Spacer(),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 21,
+                        color: trackerGrey,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    schedule.name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: trackerDark,
                     ),
-                    const SizedBox(width: 10),
-                    _statusChip(schedule),
-                    const Spacer(),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: trackerGrey,
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    schedule.dose,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: trackerMuted,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                Text(
-                  schedule.name,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: trackerDark,
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  schedule.dose,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: trackerGrey,
+                  const SizedBox(height: 5),
+                  Text(
+                    schedule.detail,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: trackerDark,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  schedule.detail,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: trackerDark,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const Divider(
             height: 1,
-            color: Color(0xFFEEEEEE),
+            color: trackerDivider,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: 9,
+              horizontal: 15,
+              vertical: 11,
             ),
-            child: schedule.future
-                ? Text(
-                    'Dapat dicatat mulai pukul ${schedule.time}.',
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    schedule.future
+                        ? 'Dapat dicatat mulai pukul ${schedule.time}.'
+                        : isRecorded
+                            ? 'Konsumsi telah dicatat.'
+                            : 'Sudah dikonsumsi atau belum?',
                     style: const TextStyle(
-                      fontSize: 10,
-                      color: trackerGrey,
+                      fontSize: 11,
+                      color: trackerMuted,
                     ),
-                  )
-                : Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Sudah atau belum diminum?',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: trackerGrey,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 34,
-                        child: ElevatedButton(
-                          onPressed: () => _recordSchedule(schedule),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: trackerBlue,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                            ),
-                          ),
-                          child: Text(
-                            schedule.status == 'Belum dicatat'
-                                ? 'Catat'
-                                : 'Ubah',
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
+                ),
+                if (!schedule.future)
+                  SizedBox(
+                    height: 40,
+                    child: ElevatedButton(
+                      onPressed: () => _recordSchedule(schedule),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: trackerBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                        ),
+                      ),
+                      child: Text(
+                        isRecorded ? 'Ubah' : 'Catat',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -554,37 +685,47 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   Widget _statusChip(_MedicineSchedule schedule) {
-    final isFuture = schedule.future;
+    final status = schedule.status;
 
-    final color = isFuture
-        ? trackerBlue
-        : schedule.status == 'Sudah diminum'
-            ? Colors.green
-            : schedule.status == 'Belum diminum'
-                ? Colors.orange
-                : trackerGrey;
+    final color = status == 'Sudah dikonsumsi'
+        ? trackerGreen
+        : status == 'Belum dikonsumsi'
+            ? trackerYellow
+            : trackerBlue;
+
+    final background = status == 'Sudah dikonsumsi'
+        ? const Color(0xFFE7F5ED)
+        : status == 'Belum dikonsumsi'
+            ? const Color(0xFFFFF4D6)
+            : const Color(0xFFE7F3FC);
 
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: 7,
-        vertical: 3,
+        horizontal: 9,
+        vertical: 5,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: background,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isFuture ? Icons.access_time : Icons.circle_outlined,
-            size: 10,
+            status == 'Sudah dikonsumsi'
+                ? Icons.check_circle
+                : status == 'Belum dikonsumsi'
+                    ? Icons.remove_circle
+                    : Icons.access_time,
+            size: 11,
             color: color,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Text(
-            isFuture ? 'Terjadwal' : schedule.status,
+            status,
             style: TextStyle(
-              fontSize: 9,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
               color: color,
             ),
           ),
@@ -592,17 +733,68 @@ class _TrackerPageState extends State<TrackerPage> {
       ),
     );
   }
-
   // PENCATATAN KONSUMSI
 
   Future<void> _recordSchedule(
     _MedicineSchedule schedule,
   ) async {
+    // KONDISI 1: Catatan sudah pernah dibuat.
+    if (schedule.intakeRecordId != null) {
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.white,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(28),
+          ),
+        ),
+        builder: (sheetContext) {
+          return _buildRecordedIntakeSheet(
+            context: sheetContext,
+            name: schedule.name,
+            time: schedule.time,
+            status: schedule.status,
+            recordedAt: schedule.recordedAt ?? DateTime.now(),
+            dosage: schedule.dose,
+            preparation: schedule.detail,
+
+            // Perbarui catatan
+            onUpdate: () async {
+              Navigator.pop(sheetContext);
+
+              final saved = await recordMedicineIntake(
+                context: context,
+                medicineId: schedule.medicineId,
+                scheduleId: schedule.scheduleId,
+                intakeRecordId: schedule.intakeRecordId,
+                name: schedule.name,
+                time: schedule.time,
+                scheduledDate: selectedDate,
+              );
+
+              if (!mounted || !saved) return;
+
+              await _loadMedicines();
+            },
+
+            // Riwayat akan dihubungkan ke navigasi halaman riwayat.
+            onHistory: () {
+              Navigator.pop(sheetContext);
+            },
+          );
+        },
+      );
+
+      return;
+    }
+
+    // KONDISI 2: Belum pernah ada catatan.
     final saved = await recordMedicineIntake(
       context: context,
       medicineId: schedule.medicineId,
       scheduleId: schedule.scheduleId,
-      intakeRecordId: schedule.intakeRecordId,
+      intakeRecordId: null,
       name: schedule.name,
       time: schedule.time,
       scheduledDate: selectedDate,
@@ -633,7 +825,7 @@ class _TrackerPageState extends State<TrackerPage> {
         children: [
           _menuItem(
             Icons.history,
-            'Riwayat Minum Obat',
+            'Riwayat Konsumsi Obat',
             'Lihat catatan per minggu atau kalender',
             onTap: _openMedicineHistory,
           ),
@@ -898,9 +1090,18 @@ class _TrackerPageState extends State<TrackerPage> {
                   : medicine.strength,
               detail: '${medicine.doseSummary} · ${medicine.rule}',
               future: scheduledDateTime.isAfter(now),
-              status: record?['status'] as String? ?? 'Belum dicatat',
+              status: _displayStatus(
+                record?['status'] as String?,
+                scheduledDateTime,
+                now,
+              ),
               barrierReason: barrierReason,
               barrierDate: barrierReason == null ? null : selectedDay,
+              recordedAt: record?['recorded_at'] != null
+                  ? DateTime.tryParse(
+                      record!['recorded_at'].toString(),
+                    )
+                  : null,
             ),
           );
         }
@@ -1079,6 +1280,7 @@ class _MedicineSchedule {
     required this.dose,
     required this.detail,
     this.intakeRecordId,
+    this.recordedAt,
     this.future = false,
     this.status = 'Belum dicatat',
     this.barrierReason,
@@ -1093,7 +1295,10 @@ class _MedicineSchedule {
   final String name;
   final String dose;
   final String detail;
+
   final bool future;
+
+  final DateTime? recordedAt;
 
   String status;
   String? barrierReason;
@@ -1124,6 +1329,7 @@ Future<bool> recordMedicineIntake({
   final result = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.white,
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(20),
@@ -1131,46 +1337,157 @@ Future<bool> recordMedicineIntake({
     ),
     builder: (sheetContext) {
       return SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1D7DA),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 5),
+
+              // Header
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Catat Minum Obat',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: trackerDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(
+                      Icons.close,
+                      size: 21,
+                      color: trackerDark,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 5),
+
+              // Informasi obat
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: trackerDivider),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${DateUtils.isSameDay(scheduledDate, DateTime.now()) ? 'Hari ini' : '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}'} · $time',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: trackerGrey,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: trackerDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Detail obat dan sediaan',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: trackerMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Sesuai petunjuk penggunaan obat',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: trackerDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Pertanyaan
               const Text(
-                'Catat Konsumsi Obat',
+                'Apakah obat sudah diminum?',
                 style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                   color: trackerDark,
                 ),
               ),
-              const SizedBox(height: 5),
-              Text(
-                '$name · $time',
-                style: const TextStyle(
-                  color: trackerGrey,
-                  fontSize: 12,
+
+              const SizedBox(height: 8),
+
+              // Pilihan status
+              Row(
+                children: [
+                  Expanded(
+                    child: _recordOption(
+                      sheetContext,
+                      'Sudah diminum',
+                      Icons.check_circle_outline,
+                      trackerGreen,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _recordOption(
+                      sheetContext,
+                      'Belum diminum',
+                      Icons.remove_circle_outline,
+                      trackerGrey,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 7),
+
+              // Keterangan
+              const Text(
+                'Jika belum diminum, Anda bisa memilih kendalanya pada langkah berikutnya.',
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.3,
+                  color: trackerMuted,
                 ),
-              ),
-              const SizedBox(height: 15),
-              _recordOption(
-                sheetContext,
-                'Sudah diminum',
-                Icons.check_circle_outline,
-                Colors.green,
-              ),
-              _recordOption(
-                sheetContext,
-                'Belum diminum',
-                Icons.remove_circle_outline,
-                Colors.orange,
-              ),
-              _recordOption(
-                sheetContext,
-                'Tidak tersedia',
-                Icons.warning_amber_outlined,
-                Colors.red,
               ),
             ],
           ),
@@ -1329,26 +1646,44 @@ Future<String?> _chooseBarrierReason(
 
 Widget _recordOption(
   BuildContext context,
-  String value,
+  String label,
   IconData icon,
   Color color,
 ) {
-  return ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(
-      icon,
-      color: color,
-    ),
-    title: Text(
-      value,
-      style: const TextStyle(
-        fontSize: 14,
-        color: trackerDark,
+  return InkWell(
+    onTap: () => Navigator.pop(context, label),
+    borderRadius: BorderRadius.circular(15),
+    child: Container(
+      height: 100,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(
+          color: const Color(0xFFD1D7DA),
+          width: 1.5,
+        ),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: 30,
+            color: color,
+          ),
+          const SizedBox(height: 9),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: trackerDark,
+            ),
+          ),
+        ],
       ),
     ),
-    onTap: () {
-      Navigator.pop(context, value);
-    },
   );
 }
 
@@ -1362,4 +1697,277 @@ void _showIntakeMessage(
       behavior: SnackBarBehavior.floating,
     ),
   );
+}
+
+Widget _buildRecordedIntakeSheet({
+  required BuildContext context,
+  required String name,
+  required String time,
+  required String status,
+  required DateTime recordedAt,
+  required String dosage,
+  required String preparation,
+  required VoidCallback onUpdate,
+  required VoidCallback onHistory,
+}) {
+  final isTaken = status == 'Sudah diminum' || status == 'Sudah dikonsumsi';
+
+  final statusColor = isTaken ? trackerGreen : trackerYellow;
+
+  final statusBackground = isTaken ? trackerGreenBg : trackerYellowBg;
+
+  return SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Drag handle
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD1D7DA),
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          // Header
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Catat Minum Obat',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: trackerDark,
+                  ),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(
+                  Icons.close,
+                  size: 21,
+                  color: trackerDark,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 5),
+
+          // Informasi obat
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: 8,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: trackerDivider),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${DateUtils.isSameDay(recordedAt, DateTime.now()) ? 'Hari ini' : '${recordedAt.day}/${recordedAt.month}/${recordedAt.year}'} · $time',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: trackerGrey,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: trackerDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  preparation,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: trackerMuted,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  dosage,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: trackerDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Status konsumsi
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Status saat ini',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: trackerDark,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: statusBackground,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isTaken
+                          ? Icons.check_circle_outline
+                          : Icons.remove_circle_outline,
+                      size: 15,
+                      color: statusColor,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      isTaken ? 'Sudah dikonsumsi' : 'Belum dikonsumsi',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 5),
+
+          // Waktu pelaporan
+          Text(
+            'Dilaporkan ${recordedAt.day} ${_monthName(recordedAt.month)}, '
+            '${recordedAt.hour.toString().padLeft(2, '0')}.'
+            '${recordedAt.minute.toString().padLeft(2, '0')}',
+            style: const TextStyle(
+              fontSize: 12,
+              color: trackerMuted,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          const Divider(
+            height: 1,
+            color: trackerDivider,
+          ),
+
+          const SizedBox(height: 12),
+
+          // Perbarui catatan
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton(
+              onPressed: onUpdate,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: trackerBlue,
+                side: const BorderSide(
+                  color: trackerBlue,
+                  width: 1,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                padding: EdgeInsets.zero,
+              ),
+              child: const Text(
+                'Perbarui Catatan',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          // Lihat riwayat
+          Center(
+            child: TextButton.icon(
+              onPressed: onHistory,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(
+                Icons.history,
+                size: 19,
+                color: trackerBlue,
+              ),
+              label: const Text(
+                'Lihat Riwayat',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: trackerBlue,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+String _monthName(int month) {
+  const months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  return months[month - 1];
 }
