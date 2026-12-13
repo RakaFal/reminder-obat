@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'alarm_page.dart';
 import 'tracker_page.dart';
+import 'database/database_helper.dart';
+import 'models/medicine_model.dart';
 import 'services/notification_service.dart';
 
 Future<void> main() async {
@@ -237,6 +239,42 @@ class _ReminderObatAppState extends State<ReminderObatApp>
   }
 }
 
+class _TodayMedicineSchedule {
+  const _TodayMedicineSchedule({
+    required this.medicine,
+    required this.scheduleId,
+    required this.intakeRecordId,
+    required this.scheduledAt,
+    required this.time,
+    required this.status,
+  });
+
+  final MedicineModel medicine;
+  final int? scheduleId;
+  final int? intakeRecordId;
+  final DateTime scheduledAt;
+  final String time;
+  final String status;
+
+  bool get isRecorded {
+    return status != 'Belum dicatat';
+  }
+
+  bool get isFuture {
+    return scheduledAt.isAfter(DateTime.now());
+  }
+
+  String get displayStatus {
+    if (isRecorded) return status;
+
+    return isFuture ? 'Terjadwal' : 'Belum dicatat';
+  }
+
+  String get dose => medicine.doseSummary;
+
+  String get key => '${medicine.id}|$scheduledAt';
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -245,6 +283,50 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  int selectedIndex = 0;
+  bool showNotification = true;
+
+  bool _isSyncingNotifications = false;
+  bool _loadingToday = true;
+  bool _loadingTodayData = false;
+  bool _recordingMedicine = false;
+
+  String? _todayError;
+
+  DateTime _today = DateUtils.dateOnly(DateTime.now());
+
+  Timer? _homeRefreshTimer;
+
+  List<_TodayMedicineSchedule> _todaySchedules = [];
+
+  final Set<String> _dismissedBannerKeys = {};
+
+  int get _recordedCount {
+    return _todaySchedules
+        .where(
+          (schedule) => schedule.isRecorded,
+        )
+        .length;
+  }
+
+  List<_TodayMedicineSchedule> get _pendingSchedules {
+    return _todaySchedules
+        .where(
+          (schedule) => !schedule.isRecorded,
+        )
+        .toList();
+  }
+
+  _TodayMedicineSchedule? get _dueSchedule {
+    for (final schedule in _pendingSchedules) {
+      if (!schedule.isFuture && !_dismissedBannerKeys.contains(schedule.key)) {
+        return schedule;
+      }
+    }
+
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -252,9 +334,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     _syncNotifications();
-  }
+    _loadTodaySchedules();
 
-  bool _isSyncingNotifications = false;
+    _homeRefreshTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) {
+        if (!mounted || _recordingMedicine) return;
+
+        if (ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+
+        _loadTodaySchedules();
+      },
+    );
+  }
 
   Future<void> _syncNotifications() async {
     if (_isSyncingNotifications) return;
@@ -275,56 +369,139 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
     if (state == AppLifecycleState.resumed) {
       _syncNotifications();
+      _loadTodaySchedules();
     }
   }
 
   @override
   void dispose() {
+    _homeRefreshTimer?.cancel();
+
     WidgetsBinding.instance.removeObserver(this);
+
     super.dispose();
   }
 
-  int selectedIndex = 0;
-  bool showNotification = true;
-  bool _testingNotification = false;
+  Future<void> _loadTodaySchedules() async {
+    if (_loadingTodayData) return;
 
-  Future<void> _testNotification() async {
-    if (_testingNotification) return;
-
-    setState(() => _testingNotification = true);
-
-    String message;
+    _loadingTodayData = true;
 
     try {
-      final service = NotificationService.instance;
+      final today = DateUtils.dateOnly(DateTime.now());
+      final database = DatabaseHelper.instance;
 
-      // Notifikasi awal.
-      await service.showTestNotification();
+      final medicines = await database.getAllMedicines();
 
-      // Alarm berbunyi 20 detik kemudian.
-      final alarmId = await service.testAlarm();
+      final records = await database.getIntakeRecords(
+        startDate: today,
+        endDate: today,
+      );
 
-      debugPrint('[AlarmKit] Test ID: $alarmId');
+      final recordsByKey = <String, Map<String, Object?>>{};
 
-      message = 'Notifikasi dikirim. Alarm dijadwalkan dalam 20 detik.';
-    } catch (error) {
-      debugPrint('[AlarmKit] Test failed: $error');
+      for (final record in records) {
+        final medicineId = record['medicine_id'];
+        final time = record['scheduled_time'];
 
-      message = 'Tes alarm gagal: $error';
+        if (medicineId is int && time is String) {
+          recordsByKey.putIfAbsent(
+            '$medicineId|$time',
+            () => record,
+          );
+        }
+      }
+
+      final schedules = <_TodayMedicineSchedule>[];
+
+      for (final medicine in medicines) {
+        if (medicine.id == null) continue;
+
+        if (medicine.startDate != null &&
+            today.isBefore(
+              DateUtils.dateOnly(medicine.startDate!),
+            )) {
+          continue;
+        }
+
+        if (!medicine.ongoing &&
+            medicine.endDate != null &&
+            today.isAfter(
+              DateUtils.dateOnly(medicine.endDate!),
+            )) {
+          continue;
+        }
+
+        final scheduleRows = await database.getSchedulesForMedicine(
+          medicine.id!,
+        );
+
+        for (int i = 0; i < medicine.schedules.length; i++) {
+          final time = medicine.schedules[i];
+
+          final formattedTime = '${time.hour.toString().padLeft(2, '0')}.'
+              '${time.minute.toString().padLeft(2, '0')}';
+
+          final scheduledAt = DateTime(
+            today.year,
+            today.month,
+            today.day,
+            time.hour,
+            time.minute,
+          );
+
+          final record = recordsByKey['${medicine.id}|$formattedTime'];
+
+          final scheduleId =
+              i < scheduleRows.length ? scheduleRows[i]['id'] as int? : null;
+
+          schedules.add(
+            _TodayMedicineSchedule(
+              medicine: medicine,
+              scheduleId: scheduleId,
+              intakeRecordId: record?['id'] as int?,
+              scheduledAt: scheduledAt,
+              time: formattedTime,
+              status: record?['status'] as String? ?? 'Belum dicatat',
+            ),
+          );
+        }
+      }
+
+      schedules.sort(
+        (a, b) => a.scheduledAt.compareTo(b.scheduledAt),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        if (!DateUtils.isSameDay(_today, today)) {
+          _dismissedBannerKeys.clear();
+          showNotification = true;
+        }
+
+        _today = today;
+        _todaySchedules = schedules;
+        _loadingToday = false;
+        _todayError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _loadingToday = false;
+        _todayError = 'Gagal memuat jadwal obat.';
+      });
+
+      debugPrint('Home schedule error: $e');
+    } finally {
+      _loadingTodayData = false;
     }
-
-    if (!mounted) return;
-
-    setState(() => _testingNotification = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-      ),
-    );
   }
 
   @override
@@ -355,10 +532,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (showNotification) ...[
-              _buildNotification(),
-              const SizedBox(height: 14),
-            ],
+            if (showNotification &&
+                !_loadingToday &&
+                _todayError == null &&
+                _dueSchedule != null)
+              _buildNotification()
+            else
+              _buildHomeHeader(),
+            const SizedBox(height: 18),
             _buildReminderCard(),
             const SizedBox(height: 20),
             _buildPromoBanner(),
@@ -428,7 +609,91 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  // HEADER BERANDA
+
+  String _formatTodayDate(DateTime date) {
+    const days = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+
+    return '${days[date.weekday - 1]}, '
+        '${date.day} ${months[date.month - 1]}';
+  }
+
+  Widget _buildHomeHeader() {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: () {
+            setState(() => selectedIndex = 2);
+          },
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.person_outline_rounded,
+              color: primaryBlue,
+              size: 27,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(
+          child: Text(
+            'Halo, Piersa!',
+            style: TextStyle(
+              color: darkText,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        Text(
+          _formatTodayDate(_today),
+          style: const TextStyle(
+            color: Color(0xFF647D87),
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // BANNER PENGINGAT
+
   Widget _buildNotification() {
+    final schedule = _dueSchedule;
+
+    if (schedule == null) {
+      return _buildHomeHeader();
+    }
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -458,52 +723,58 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'REMINDER OBAT · Sekarang',
-                  style: TextStyle(
-                    color: mutedText,
-                    fontSize: 11,
+          Expanded(
+            child: InkWell(
+              onTap: _recordingMedicine
+                  ? null
+                  : () => _recordTodayMedicine(schedule),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'REMINDER OBAT',
+                    style: TextStyle(
+                      color: mutedText,
+                      fontSize: 11,
+                    ),
                   ),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Pengingat Minum Obat',
-                  style: TextStyle(
-                    color: darkText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Pengingat Minum Obat',
+                    style: TextStyle(
+                      color: darkText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Ada jadwal minum obat pukul 08.00. Ketuk untuk mencatat.',
-                  style: TextStyle(
-                    color: mutedText,
-                    fontSize: 12,
-                    height: 1.4,
+                  const SizedBox(height: 3),
+                  Text(
+                    '${schedule.medicine.name} pukul '
+                    '${schedule.time}. Ketuk untuk mencatat.',
+                    style: const TextStyle(
+                      color: mutedText,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Tes notifikasi',
-            onPressed: _testingNotification ? null : _testNotification,
-            icon: const Icon(
-              Icons.notifications_active_outlined,
-              size: 20,
-            ),
-            color: primaryBlue,
           ),
           IconButton(
             onPressed: () {
-              setState(() => showNotification = false);
+              setState(() {
+                for (final item in _pendingSchedules) {
+                  if (!item.isFuture) {
+                    _dismissedBannerKeys.add(item.key);
+                  }
+                }
+              });
             },
-            icon: const Icon(Icons.close, size: 19),
+            icon: const Icon(
+              Icons.close,
+              size: 19,
+            ),
             color: mutedText,
           ),
         ],
@@ -511,7 +782,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  // TINDAK LANJUT KESEHATAN
+
   Widget _buildReminderCard() {
+    final total = _todaySchedules.length;
+    final recorded = _recordedCount;
+
+    final progress = total == 0 ? 0.0 : recorded / total;
+
+    final pending = _pendingSchedules.take(3).toList();
+
+    final allRecorded = total > 0 && recorded == total;
+
+    const successColor = Color(0xFF27966A);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -520,19 +804,283 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       decoration: _cardDecoration(),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Tindak Lanjut Kesehatan',
-              style: TextStyle(
-                color: darkText,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
+          const Text(
+            'Tindak Lanjut Kesehatan',
+            style: TextStyle(
+              color: darkText,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
+          if (_loadingToday)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(
+                  color: primaryBlue,
+                ),
+              ),
+            )
+          else if (_todayError != null)
+            Center(
+              child: Column(
+                children: [
+                  Text(
+                    _todayError!,
+                    style: const TextStyle(
+                      color: mutedText,
+                      fontSize: 13,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _loadTodaySchedules,
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
+              ),
+            )
+          else if (total == 0)
+            _buildEmptyTodaySchedule()
+          else ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Jadwal obat hari ini',
+                    style: TextStyle(
+                      color: mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$recorded dari $total tercatat',
+                  style: TextStyle(
+                    color: allRecorded ? successColor : primaryBlue,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 6,
+                backgroundColor: lightBlue,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  allRecorded ? successColor : primaryBlue,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (allRecorded)
+              _buildCompletedTodaySchedule()
+            else
+              ...pending.map(
+                (schedule) => Column(
+                  children: [
+                    const Divider(
+                      height: 1,
+                      color: Color(0xFFEDF2F5),
+                    ),
+                    _buildTodayMedicineItem(schedule),
+                  ],
+                ),
+              ),
+            const Divider(
+              height: 1,
+              color: Color(0xFFEDF2F5),
+            ),
+            const SizedBox(height: 5),
+            Center(
+              child: TextButton(
+                onPressed: _recordingMedicine ? null : _openTracker,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      allRecorded
+                          ? 'Lihat Riwayat Hari Ini'
+                          : 'Lihat Semua Jadwal',
+                      style: const TextStyle(
+                        color: primaryBlue,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 17,
+                      color: primaryBlue,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ITEM JADWAL OBAT
+
+  Widget _buildTodayMedicineItem(
+    _TodayMedicineSchedule schedule,
+  ) {
+    final future = schedule.isFuture;
+
+    final statusColor = future ? primaryBlue : const Color(0xFFC88429);
+
+    final iconBackground = future ? lightBlue : const Color(0xFFFFF3E0);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        vertical: 13,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBackground,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.medication_outlined,
+              color: statusColor,
+              size: 25,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  schedule.medicine.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: darkText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${schedule.time} · ${schedule.dose}',
+                  style: const TextStyle(
+                    color: mutedText,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  schedule.displayStatus,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (future)
+            const Icon(
+              Icons.access_time_rounded,
+              color: mutedText,
+              size: 21,
+            )
+          else
+            ElevatedButton(
+              onPressed: _recordingMedicine
+                  ? null
+                  : () => _recordTodayMedicine(schedule),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryBlue,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size(62, 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              child: const Text(
+                'Catat',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // PENCATATAN KONSUMSI DARI BERANDA
+
+  Future<void> _recordTodayMedicine(
+    _TodayMedicineSchedule schedule,
+  ) async {
+    if (_recordingMedicine || schedule.isFuture || schedule.isRecorded) {
+      return;
+    }
+
+    if (!DateUtils.isSameDay(
+      schedule.scheduledAt,
+      DateTime.now(),
+    )) {
+      await _loadTodaySchedules();
+      return;
+    }
+
+    setState(() => _recordingMedicine = true);
+
+    try {
+      final saved = await recordMedicineIntake(
+        context: context,
+        medicineId: schedule.medicine.id!,
+        scheduleId: schedule.scheduleId,
+        intakeRecordId: schedule.intakeRecordId,
+        name: schedule.medicine.name,
+        time: schedule.time,
+        scheduledDate: schedule.scheduledAt,
+      );
+
+      if (!mounted) return;
+
+      if (saved) {
+        await _loadTodaySchedules();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _recordingMedicine = false);
+      }
+    }
+  }
+
+  // KONDISI JADWAL KOSONG
+
+  Widget _buildEmptyTodaySchedule() {
+    return Center(
+      child: Column(
+        children: [
+          const SizedBox(height: 5),
           const Icon(
             Icons.medication_outlined,
             size: 52,
@@ -540,11 +1088,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 14),
           const Text(
-            'Belum ada pengingat minum obat yang aktif',
+            'Belum ada jadwal obat',
+            style: TextStyle(
+              color: darkText,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Tidak ada jadwal minum obat untuk hari ini.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: mutedText,
-              fontSize: 13,
+              fontSize: 12,
             ),
           ),
           const SizedBox(height: 15),
@@ -557,13 +1114,59 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _openTracker() {
-    Navigator.push(
+  // KONDISI SEMUA JADWAL TERCATAT
+
+  Widget _buildCompletedTodaySchedule() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: 16,
+        ),
+        child: Column(
+          children: [
+            Icon(
+              Icons.check_circle_outline_rounded,
+              color: Color(0xFF27966A),
+              size: 48,
+            ),
+            SizedBox(height: 12),
+            Text(
+              'Semua jadwal telah dicatat!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: darkText,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              'Tidak ada jadwal lain yang perlu dicatat hari ini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: mutedText,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // NAVIGASI TRACKER
+
+  Future<void> _openTracker() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => const TrackerPage(),
       ),
     );
+
+    if (!mounted) return;
+
+    await _loadTodaySchedules();
   }
 
   Widget _buildPromoBanner() {

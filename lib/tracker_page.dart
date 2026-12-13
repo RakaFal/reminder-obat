@@ -598,207 +598,19 @@ class _TrackerPageState extends State<TrackerPage> {
   Future<void> _recordSchedule(
     _MedicineSchedule schedule,
   ) async {
-    final result = await showModalBottomSheet<String>(
+    final saved = await recordMedicineIntake(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(20),
-        ),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Catat Konsumsi Obat',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: trackerDark,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  '${schedule.name} · ${schedule.time}',
-                  style: const TextStyle(
-                    color: trackerGrey,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                _recordOption(
-                  context,
-                  'Sudah diminum',
-                  Icons.check_circle_outline,
-                  Colors.green,
-                ),
-                _recordOption(
-                  context,
-                  'Belum diminum',
-                  Icons.remove_circle_outline,
-                  Colors.orange,
-                ),
-                _recordOption(
-                  context,
-                  'Tidak tersedia',
-                  Icons.warning_amber_outlined,
-                  Colors.red,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      medicineId: schedule.medicineId,
+      scheduleId: schedule.scheduleId,
+      intakeRecordId: schedule.intakeRecordId,
+      name: schedule.name,
+      time: schedule.time,
+      scheduledDate: selectedDate,
     );
 
-    if (result == null || !mounted) return;
+    if (!mounted || !saved) return;
 
-    String? selectedReason;
-
-    // Pilih alasan apabila obat belum diminum.
-    if (result == 'Belum diminum') {
-      selectedReason = await _chooseBarrierReason();
-
-      if (!mounted || selectedReason == null) return;
-    }
-
-    // Simpan alasan khusus obat tidak tersedia.
-    if (result == 'Tidak tersedia') {
-      selectedReason = 'Obat tidak tersedia atau sulit diperoleh';
-    }
-
-    try {
-      final now = DateTime.now();
-
-      final scheduledDay = DateUtils.dateOnly(selectedDate);
-
-      final takenAt = result == 'Sudah diminum' ? now : null;
-
-      // Periksa apakah catatan sudah pernah tersimpan.
-      if (schedule.intakeRecordId == null) {
-        // CATATAN BARU
-        await DatabaseHelper.instance.insertIntakeRecord(
-          medicineId: schedule.medicineId,
-          scheduleId: schedule.scheduleId,
-          scheduledDate: scheduledDay,
-          scheduledTime: schedule.time,
-          status: result,
-          recordedAt: now,
-          takenAt: takenAt,
-          barrierReason: selectedReason,
-        );
-      } else {
-        // PERBARUI CATATAN LAMA
-        final updated = await DatabaseHelper.instance.updateIntakeRecord(
-          id: schedule.intakeRecordId!,
-          medicineId: schedule.medicineId,
-          scheduleId: schedule.scheduleId,
-          scheduledDate: scheduledDay,
-          scheduledTime: schedule.time,
-          status: result,
-          recordedAt: now,
-          takenAt: takenAt,
-          barrierReason: selectedReason,
-        );
-
-        // Jika catatan lama tidak ditemukan,
-        // simpan sebagai catatan baru.
-        if (!updated) {
-          await DatabaseHelper.instance.insertIntakeRecord(
-            medicineId: schedule.medicineId,
-            scheduleId: schedule.scheduleId,
-            scheduledDate: scheduledDay,
-            scheduledTime: schedule.time,
-            status: result,
-            recordedAt: now,
-            takenAt: takenAt,
-            barrierReason: selectedReason,
-          );
-        }
-      }
-
-      if (!mounted) return;
-
-      // Muat ulang status dari database.
-      await _loadMedicines();
-
-      if (!mounted) return;
-
-      _showMessage('Catatan konsumsi berhasil disimpan.');
-    } catch (e) {
-      if (!mounted) return;
-
-      _showMessage('Gagal menyimpan catatan: $e');
-    }
-  }
-
-  Future<String?> _chooseBarrierReason() async {
-    const reasons = [
-      'Lupa',
-      'Khawatir atau mengalami efek samping',
-      'Merasa obat tidak diperlukan',
-      'Kurang memahami cara minum obat',
-      'Merasa sudah membaik',
-      'Obat tidak tersedia atau sulit diperoleh',
-      'Alasan lainnya',
-    ];
-
-    return showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(20),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Apa kendalanya?',
-                  style: TextStyle(
-                    color: trackerDark,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...reasons.map(
-                  (reason) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      reason,
-                      style: const TextStyle(
-                        color: trackerDark,
-                        fontSize: 13,
-                      ),
-                    ),
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: trackerGrey,
-                    ),
-                    onTap: () {
-                      Navigator.pop(sheetContext, reason);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    await _loadMedicines();
   }
 
   void _openBarrierPattern() {
@@ -809,31 +621,6 @@ class _TrackerPageState extends State<TrackerPage> {
           referenceDate: selectedDate,
         ),
       ),
-    );
-  }
-
-  Widget _recordOption(
-    BuildContext context,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        icon,
-        color: color,
-      ),
-      title: Text(
-        value,
-        style: const TextStyle(
-          fontSize: 14,
-          color: trackerDark,
-        ),
-      ),
-      onTap: () {
-        Navigator.pop(context, value);
-      },
     );
   }
 
@@ -1323,4 +1110,256 @@ class _MedicineItem {
   final String name;
   final String schedule;
   final MedicineModel data;
+}
+
+Future<bool> recordMedicineIntake({
+  required BuildContext context,
+  required int medicineId,
+  required int? scheduleId,
+  required int? intakeRecordId,
+  required String name,
+  required String time,
+  required DateTime scheduledDate,
+}) async {
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(20),
+      ),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Catat Konsumsi Obat',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: trackerDark,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '$name · $time',
+                style: const TextStyle(
+                  color: trackerGrey,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 15),
+              _recordOption(
+                sheetContext,
+                'Sudah diminum',
+                Icons.check_circle_outline,
+                Colors.green,
+              ),
+              _recordOption(
+                sheetContext,
+                'Belum diminum',
+                Icons.remove_circle_outline,
+                Colors.orange,
+              ),
+              _recordOption(
+                sheetContext,
+                'Tidak tersedia',
+                Icons.warning_amber_outlined,
+                Colors.red,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  if (result == null || !context.mounted) {
+    return false;
+  }
+
+  String? selectedReason;
+
+  if (result == 'Belum diminum') {
+    selectedReason = await _chooseBarrierReason(context);
+
+    if (!context.mounted || selectedReason == null) {
+      return false;
+    }
+  }
+
+  if (result == 'Tidak tersedia') {
+    selectedReason = 'Obat tidak tersedia atau sulit diperoleh';
+  }
+
+  try {
+    final database = DatabaseHelper.instance;
+    final now = DateTime.now();
+    final scheduledDay = DateUtils.dateOnly(scheduledDate);
+    final takenAt = result == 'Sudah diminum' ? now : null;
+
+    if (intakeRecordId == null) {
+      await database.insertIntakeRecord(
+        medicineId: medicineId,
+        scheduleId: scheduleId,
+        scheduledDate: scheduledDay,
+        scheduledTime: time,
+        status: result,
+        recordedAt: now,
+        takenAt: takenAt,
+        barrierReason: selectedReason,
+      );
+    } else {
+      final updated = await database.updateIntakeRecord(
+        id: intakeRecordId,
+        medicineId: medicineId,
+        scheduleId: scheduleId,
+        scheduledDate: scheduledDay,
+        scheduledTime: time,
+        status: result,
+        recordedAt: now,
+        takenAt: takenAt,
+        barrierReason: selectedReason,
+      );
+
+      if (!updated) {
+        await database.insertIntakeRecord(
+          medicineId: medicineId,
+          scheduleId: scheduleId,
+          scheduledDate: scheduledDay,
+          scheduledTime: time,
+          status: result,
+          recordedAt: now,
+          takenAt: takenAt,
+          barrierReason: selectedReason,
+        );
+      }
+    }
+
+    if (context.mounted) {
+      _showIntakeMessage(
+        context,
+        'Catatan konsumsi berhasil disimpan.',
+      );
+    }
+
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      _showIntakeMessage(
+        context,
+        'Gagal menyimpan catatan: $e',
+      );
+    }
+
+    return false;
+  }
+}
+
+Future<String?> _chooseBarrierReason(
+  BuildContext context,
+) async {
+  const reasons = [
+    'Lupa',
+    'Khawatir atau mengalami efek samping',
+    'Merasa obat tidak diperlukan',
+    'Kurang memahami cara minum obat',
+    'Merasa sudah membaik',
+    'Obat tidak tersedia atau sulit diperoleh',
+    'Alasan lainnya',
+  ];
+
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(20),
+      ),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Apa kendalanya?',
+                style: TextStyle(
+                  color: trackerDark,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...reasons.map(
+                (reason) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    reason,
+                    style: const TextStyle(
+                      color: trackerDark,
+                      fontSize: 13,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: trackerGrey,
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext, reason);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _recordOption(
+  BuildContext context,
+  String value,
+  IconData icon,
+  Color color,
+) {
+  return ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(
+      icon,
+      color: color,
+    ),
+    title: Text(
+      value,
+      style: const TextStyle(
+        fontSize: 14,
+        color: trackerDark,
+      ),
+    ),
+    onTap: () {
+      Navigator.pop(context, value);
+    },
+  );
+}
+
+void _showIntakeMessage(
+  BuildContext context,
+  String message,
+) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
 }
