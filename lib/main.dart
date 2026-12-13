@@ -271,8 +271,6 @@ class _TodayMedicineSchedule {
   }
 
   String get dose => medicine.doseSummary;
-
-  String get key => '${medicine.id}|$scheduledAt';
 }
 
 class HomePage extends StatefulWidget {
@@ -284,7 +282,6 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int selectedIndex = 0;
-  bool showNotification = true;
 
   bool _isSyncingNotifications = false;
   bool _loadingToday = true;
@@ -298,8 +295,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Timer? _homeRefreshTimer;
 
   List<_TodayMedicineSchedule> _todaySchedules = [];
-
-  final Set<String> _dismissedBannerKeys = {};
 
   int get _recordedCount {
     return _todaySchedules
@@ -315,16 +310,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           (schedule) => !schedule.isRecorded,
         )
         .toList();
-  }
-
-  _TodayMedicineSchedule? get _dueSchedule {
-    for (final schedule in _pendingSchedules) {
-      if (!schedule.isFuture && !_dismissedBannerKeys.contains(schedule.key)) {
-        return schedule;
-      }
-    }
-
-    return null;
   }
 
   @override
@@ -480,11 +465,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!mounted) return;
 
       setState(() {
-        if (!DateUtils.isSameDay(_today, today)) {
-          _dismissedBannerKeys.clear();
-          showNotification = true;
-        }
-
         _today = today;
         _todaySchedules = schedules;
         _loadingToday = false;
@@ -532,13 +512,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (showNotification &&
-                !_loadingToday &&
-                _todayError == null &&
-                _dueSchedule != null)
-              _buildNotification()
-            else
-              _buildHomeHeader(),
+            _buildHomeHeader(),
             const SizedBox(height: 18),
             _buildReminderCard(),
             const SizedBox(height: 20),
@@ -682,103 +656,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         ),
       ],
-    );
-  }
-
-  // BANNER PENGINGAT
-
-  Widget _buildNotification() {
-    final schedule = _dueSchedule;
-
-    if (schedule == null) {
-      return _buildHomeHeader();
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.blue.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: lightBlue,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.medication_outlined,
-              color: primaryBlue,
-              size: 29,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: InkWell(
-              onTap: _recordingMedicine
-                  ? null
-                  : () => _recordTodayMedicine(schedule),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'REMINDER OBAT',
-                    style: TextStyle(
-                      color: mutedText,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  const Text(
-                    'Pengingat Minum Obat',
-                    style: TextStyle(
-                      color: darkText,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${schedule.medicine.name} pukul '
-                    '${schedule.time}. Ketuk untuk mencatat.',
-                    style: const TextStyle(
-                      color: mutedText,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () {
-              setState(() {
-                for (final item in _pendingSchedules) {
-                  if (!item.isFuture) {
-                    _dismissedBannerKeys.add(item.key);
-                  }
-                }
-              });
-            },
-            icon: const Icon(
-              Icons.close,
-              size: 19,
-            ),
-            color: mutedText,
-          ),
-        ],
-      ),
     );
   }
 
