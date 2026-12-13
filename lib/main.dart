@@ -1051,7 +1051,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFDDF4FC),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(

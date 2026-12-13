@@ -37,7 +37,8 @@ class BarrierPatternPage extends StatefulWidget {
 }
 
 class _BarrierPatternPageState extends State<BarrierPatternPage> {
-  int weeks = 4;
+  bool isMonthly = false;
+  late DateTime _periodAnchor;
 
   List<Map<String, Object?>> barrierRecords = [];
 
@@ -74,10 +75,60 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
   @override
   void initState() {
     super.initState();
+    _periodAnchor = DateUtils.dateOnly(widget.referenceDate);
     _loadBarrierRecords();
   }
 
-  DateTime get periodEnd => DateUtils.dateOnly(widget.referenceDate);
+  DateTime get periodEnd {
+    if (!isMonthly) return DateUtils.dateOnly(_periodAnchor);
+
+    final isCurrentMonth = _periodAnchor.year == widget.referenceDate.year &&
+        _periodAnchor.month == widget.referenceDate.month;
+
+    if (isCurrentMonth) return DateUtils.dateOnly(widget.referenceDate);
+
+    return DateTime(
+      _periodAnchor.year,
+      _periodAnchor.month + 1,
+      0,
+    );
+  }
+
+  bool get _canMoveForward {
+    if (isMonthly) {
+      final nextMonth = DateTime(_periodAnchor.year, _periodAnchor.month + 1);
+      final currentMonth = DateTime(
+        widget.referenceDate.year,
+        widget.referenceDate.month,
+      );
+      return !nextMonth.isAfter(currentMonth);
+    }
+
+    return _periodAnchor.isBefore(DateUtils.dateOnly(widget.referenceDate));
+  }
+
+  void _shiftPeriod(int direction) {
+    if (direction > 0 && !_canMoveForward) return;
+
+    setState(() {
+      if (isMonthly) {
+        _periodAnchor = DateTime(
+          _periodAnchor.year,
+          _periodAnchor.month + direction,
+          1,
+        );
+      } else {
+        _periodAnchor = _periodAnchor.add(
+          Duration(days: 14 * direction),
+        );
+        if (_periodAnchor.isAfter(widget.referenceDate)) {
+          _periodAnchor = DateUtils.dateOnly(widget.referenceDate);
+        }
+      }
+    });
+
+    _loadBarrierRecords();
+  }
 
   Future<void> _loadBarrierRecords() async {
     final requestId = ++_loadRequestId;
@@ -112,9 +163,13 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
     }
   }
 
-  DateTime get periodStart => periodEnd.subtract(
-        Duration(days: weeks * 7 - 1),
-      );
+  DateTime get periodStart {
+    if (isMonthly) {
+      return DateTime(periodEnd.year, periodEnd.month, 1);
+    }
+
+    return periodEnd.subtract(const Duration(days: 13));
+  }
 
   String _formatDate(DateTime date) {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
@@ -124,13 +179,15 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
     final start = periodStart;
     final end = periodEnd;
 
-    if (start.month == end.month && start.year == end.year) {
-      return '${start.day}–${end.day} '
-          '${months[end.month - 1]} ${end.year}';
+    if (isMonthly) {
+      return '${months[end.month - 1]} ${end.year}';
     }
 
     return '${_formatDate(start)} – ${_formatDate(end)}';
   }
+
+  String get _periodDescription =>
+      isMonthly ? 'bulan ini' : '2 minggu terakhir';
 
   Map<String, int> _counts() {
     final counts = <String, int>{
@@ -166,11 +223,11 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
   // PILIHAN PERIODE
 
   Widget _periodSelector() {
-    void _changePeriod(int value) {
-      if (weeks == value) return;
+    void changePeriod(bool monthly) {
+      if (isMonthly == monthly) return;
 
       setState(() {
-        weeks = value;
+        isMonthly = monthly;
       });
 
       _loadBarrierRecords();
@@ -180,17 +237,17 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
       children: [
         Expanded(
           child: _periodChip(
-            '2 minggu terakhir',
-            weeks == 2,
-            () => _changePeriod(2),
+            '2 Minggu Terakhir',
+            !isMonthly,
+            () => changePeriod(false),
           ),
         ),
         const SizedBox(width: 9),
         Expanded(
           child: _periodChip(
-            '4 minggu terakhir',
-            weeks == 4,
-            () => _changePeriod(4),
+            'Per Bulan',
+            isMonthly,
+            () => changePeriod(true),
           ),
         ),
       ],
@@ -211,7 +268,7 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
           horizontal: 7,
         ),
         decoration: BoxDecoration(
-          color: selected ? barrierPaleBlue : Colors.white,
+          color: selected ? Colors.white : Colors.white,
           border: Border.all(
             color: selected ? barrierBlue : barrierBorder,
           ),
@@ -264,7 +321,7 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
           const SizedBox(height: 10),
           Text(
             hasReports
-                ? 'Dalam $weeks minggu terakhir, terdapat '
+                ? 'Dalam $_periodDescription, terdapat '
                     '$total laporan kendala yang Anda pilih.'
                 : 'Belum ada catatan kendala pada periode ini. '
                     'Catat alasan ketika Anda memilih belum minum obat.',
@@ -382,7 +439,7 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F4FF),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(11),
       ),
       child: const Row(
@@ -415,22 +472,22 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
   @override
   Widget build(BuildContext context) {
     final counts = _counts();
-    int _totalReports(Map<String, int> counts) {
+    int totalReports(Map<String, int> counts) {
       return counts.values.fold<int>(
         0,
         (total, count) => total + count,
       );
     }
 
-    final total = _totalReports(counts);
+    final total = totalReports(counts);
     final mostFrequent = _mostFrequentReason(counts);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
         elevation: 0,
-        surfaceTintColor: Colors.white,
+        surfaceTintColor: const Color(0xFFE8F8FC),
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
           icon: const Icon(
@@ -452,13 +509,40 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
         children: [
           _periodSelector(),
           const SizedBox(height: 17),
-          Text(
-            _periodLabel(),
-            style: const TextStyle(
-              color: barrierGrey,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Periode sebelumnya',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _shiftPeriod(-1),
+                icon: const Icon(
+                  Icons.chevron_left,
+                  color: barrierGrey,
+                  size: 27,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  _periodLabel(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: barrierDark,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Periode berikutnya',
+                visualDensity: VisualDensity.compact,
+                onPressed: _canMoveForward ? () => _shiftPeriod(1) : null,
+                icon: Icon(
+                  Icons.chevron_right,
+                  color: _canMoveForward ? barrierGrey : barrierBorder,
+                  size: 27,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 19),
           if (isLoadingRecords)
@@ -501,7 +585,7 @@ class _BarrierPatternPageState extends State<BarrierPatternPage> {
             icon: const Icon(Icons.arrow_back),
             label: const Text('Kembali ke Tracker'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: barrierBlue,
+              backgroundColor: Colors.white,
               side: const BorderSide(color: barrierBlue),
               minimumSize: const Size.fromHeight(48),
             ),

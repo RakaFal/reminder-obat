@@ -6,6 +6,11 @@ const Color weeklyBlue = Color(0xFF399BE8);
 const Color weeklyDark = Color(0xFF35464B);
 const Color weeklyGrey = Color(0xFF929B9E);
 const Color weeklyBorder = Color(0xFFE9EDF0);
+const Color weeklyGreen = Color(0xFF27865C);
+const Color weeklyGreenBg = Color(0xFFE7F5ED);
+const Color weeklyYellow = Color(0xFFFFD65A);
+const Color weeklyYellowBg = Color(0xFFFFF4D6);
+const Color weeklyBlueBg = Color(0xFFE7F3FC);
 
 class WeeklySummaryPage extends StatefulWidget {
   final List<MedicineModel> medicines;
@@ -97,6 +102,23 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
   String _formatScheduleTime(TimeOfDay time) {
     return '${time.hour.toString().padLeft(2, '0')}.'
         '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  // FORMAT TANGGAL KENDALA
+  String _formatBarrierDate(Object? value) {
+    if (value == null) return '-';
+
+    final DateTime? date;
+
+    if (value is DateTime) {
+      date = value;
+    } else {
+      date = DateTime.tryParse(value.toString());
+    }
+
+    if (date == null) return '-';
+
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
 // MEMUAT DATA DARI SQLITE
@@ -214,21 +236,18 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     final counts = <String, int>{
       'taken': 0,
       'notTaken': 0,
-      'unavailable': 0,
-      'unrecorded': 0,
+      'scheduled': 0,
     };
 
     final now = DateTime.now();
 
     for (int day = 0; day < 7; day++) {
-      final date = currentWeekStart.add(
-        Duration(days: day),
-      );
+      final date = currentWeekStart.add(Duration(days: day));
 
       for (final medicine in widget.medicines) {
-        if (medicine.id == null) continue;
-
-        if (!_isActiveOn(medicine, date)) continue;
+        if (medicine.id == null || !_isActiveOn(medicine, date)) {
+          continue;
+        }
 
         for (final time in medicine.schedules) {
           final scheduledAt = DateTime(
@@ -239,32 +258,25 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
             time.minute,
           );
 
-          // Jadwal mendatang tidak dihitung.
-          if (scheduledAt.isAfter(now)) continue;
-
           final key = '${_dateKey(date)}|'
               '${medicine.id}|'
               '${_formatScheduleTime(time)}';
-
           final record = intakeRecords[key];
-
           final status = record?['status'] as String?;
 
-          switch (status) {
-            case 'Sudah diminum':
-              counts['taken'] = counts['taken']! + 1;
-              break;
+          // Jadwal yang waktunya belum tiba tetap berstatus dijadwalkan.
+          if (scheduledAt.isAfter(now)) {
+            counts['scheduled'] = counts['scheduled']! + 1;
+            continue;
+          }
 
-            case 'Belum diminum':
-              counts['notTaken'] = counts['notTaken']! + 1;
-              break;
-
-            case 'Tidak tersedia':
-              counts['unavailable'] = counts['unavailable']! + 1;
-              break;
-
-            default:
-              counts['unrecorded'] = counts['unrecorded']! + 1;
+          // Semua jadwal yang sudah jatuh tempo dan belum tercatat,
+          // belum diminum, atau obat tidak tersedia masuk kategori
+          // belum dikonsumsi.
+          if (status == 'Sudah diminum') {
+            counts['taken'] = counts['taken']! + 1;
+          } else {
+            counts['notTaken'] = counts['notTaken']! + 1;
           }
         }
       }
@@ -325,12 +337,8 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
 
   // KARTU RINGKASAN
 
-  Widget _buildSummaryCard(
-    Map<String, int> counts,
-  ) {
+  Widget _buildSummaryCard(Map<String, int> counts) {
     final total = _totalSchedules(counts);
-
-    final taken = counts['taken']!;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -342,46 +350,103 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Text(
+            'Ringkasan Konsumsi',
+            style: TextStyle(
+              color: weeklyDark,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 16),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '$taken',
-                style: const TextStyle(
-                  color: weeklyDark,
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: _summaryStatusBox(
+                  icon: Icons.check_circle,
+                  count: counts['taken']!,
+                  label: 'Sudah dikonsumsi',
+                  foreground: weeklyGreen,
+                  background: weeklyGreenBg,
                 ),
               ),
-              Text(
-                ' dari $total',
-                style: const TextStyle(
-                  color: weeklyGrey,
-                  fontSize: 16,
+              const SizedBox(width: 8),
+              Expanded(
+                child: _summaryStatusBox(
+                  icon: Icons.remove_circle,
+                  count: counts['notTaken']!,
+                  label: 'Belum dikonsumsi',
+                  foreground: const Color(0xFFD4A928),
+                  background: weeklyYellowBg,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _summaryStatusBox(
+                  icon: Icons.schedule,
+                  count: counts['scheduled']!,
+                  label: 'Dijadwalkan',
+                  foreground: weeklyBlue,
+                  background: weeklyBlueBg,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          const Text(
-            'jadwal tercatat sudah diminum',
-            style: TextStyle(
-              color: weeklyDark,
+          const SizedBox(height: 18),
+          _buildProgressBar(counts, total),
+          const SizedBox(height: 12),
+          Text(
+            '$total jadwal konsumsi',
+            style: const TextStyle(
+              color: weeklyGrey,
               fontSize: 13,
             ),
           ),
-          const SizedBox(height: 5),
-          const Text(
-            'Berdasarkan catatan yang Anda laporkan',
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryStatusBox({
+    required IconData icon,
+    required int count,
+    required String label,
+    required Color foreground,
+    required Color background,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 112),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: foreground, size: 20),
+          const SizedBox(height: 8),
+          Text(
+            '$count',
             style: TextStyle(
-              color: weeklyGrey,
-              fontSize: 11,
+              color: foreground,
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 15),
-          _buildProgressBar(counts, total),
-          const SizedBox(height: 15),
-          _buildCountGrid(counts),
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -389,13 +454,10 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
 
   // PROGRESS BAR
 
-  Widget _buildProgressBar(
-    Map<String, int> counts,
-    int total,
-  ) {
+  Widget _buildProgressBar(Map<String, int> counts, int total) {
     if (total == 0) {
       return Container(
-        height: 10,
+        height: 9,
         decoration: BoxDecoration(
           color: const Color(0xFFECEFF1),
           borderRadius: BorderRadius.circular(20),
@@ -404,10 +466,9 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     }
 
     final segments = <(int, Color)>[
-      (counts['taken']!, Colors.green),
-      (counts['notTaken']!, weeklyGrey),
-      (counts['unavailable']!, Colors.orange),
-      (counts['unrecorded']!, const Color(0xFFDCE1E5)),
+      (counts['taken']!, weeklyGreen),
+      (counts['notTaken']!, weeklyYellow),
+      (counts['scheduled']!, weeklyBlue),
     ];
 
     return ClipRRect(
@@ -416,131 +477,38 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
         children: segments.where((item) => item.$1 > 0).map((item) {
           return Expanded(
             flex: item.$1,
-            child: Container(
-              height: 10,
-              color: item.$2,
-            ),
+            child: Container(height: 9, color: item.$2),
           );
         }).toList(),
       ),
     );
   }
 
-  // JUMLAH STATUS
-
-  Widget _buildCountGrid(
-    Map<String, int> counts,
-  ) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _countItem(
-                Icons.check_circle_outline,
-                Colors.green,
-                'Sudah diminum',
-                counts['taken']!,
-              ),
-            ),
-            Expanded(
-              child: _countItem(
-                Icons.remove_circle_outline,
-                weeklyGrey,
-                'Belum diminum',
-                counts['notTaken']!,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _countItem(
-                Icons.warning_amber_outlined,
-                Colors.orange,
-                'Tidak tersedia',
-                counts['unavailable']!,
-              ),
-            ),
-            Expanded(
-              child: _countItem(
-                Icons.radio_button_unchecked,
-                weeklyGrey,
-                'Belum dicatat',
-                counts['unrecorded']!,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  String _formatBarrierDate(Object? value) {
-    final date = DateTime.tryParse(value?.toString() ?? '');
-
-    if (date == null) return '-';
-
-    return '${date.day} ${months[date.month - 1]}';
-  }
-
-  Widget _countItem(
-    IconData icon,
-    Color color,
-    String label,
-    int count,
-  ) {
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 15),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: weeklyDark,
-              fontSize: 10,
-            ),
-          ),
-        ),
-        Text(
-          '$count',
-          style: const TextStyle(
-            color: weeklyDark,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    );
-  }
-
   // INFORMASI RINGKASAN
 
-  Widget _buildInformation(
-    Map<String, int> counts,
-  ) {
+  Widget _buildInformation(Map<String, int> counts) {
     final total = _totalSchedules(counts);
+    final notTaken = counts['notTaken']!;
+    final scheduled = counts['scheduled']!;
 
     String message;
 
     if (total == 0) {
-      message = 'Belum ada jadwal yang perlu dilaporkan '
-          'pada periode ini.';
-    } else if (counts['unrecorded'] == 0) {
-      message = 'Seluruh jadwal yang telah jatuh tempo '
-          'sudah memiliki catatan.';
+      message = 'Belum ada jadwal konsumsi pada periode ini.';
+    } else if (notTaken == 0 && scheduled == 0) {
+      message =
+          'Seluruh jadwal pada periode ini telah tercatat sudah dikonsumsi.';
+    } else if (notTaken > 0) {
+      message =
+          'Terdapat $notTaken jadwal yang sudah tiba waktunya dan belum tercatat sebagai sudah dikonsumsi.';
     } else {
-      message = 'Masih ada ${counts['unrecorded']} jadwal '
-          'yang belum dicatat.';
+      message = 'Terdapat $scheduled jadwal yang waktu konsumsinya belum tiba.';
     }
 
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E9),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(11),
       ),
       child: Row(
@@ -548,7 +516,7 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
         children: [
           const Icon(
             Icons.info_outline,
-            color: Colors.orange,
+            color: weeklyBlue,
             size: 19,
           ),
           const SizedBox(width: 10),
@@ -661,7 +629,7 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFE7F5F0),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(13),
       ),
       child: const Row(
@@ -705,7 +673,7 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFFEAF3FF) : Colors.white,
+              color: selected ? Colors.white : Colors.white,
               border: Border.all(
                 color: selected ? weeklyBlue : weeklyBorder,
               ),
@@ -764,10 +732,10 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
     final counts = _calculateSummary();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
+        surfaceTintColor: const Color(0xFFE8F8FC),
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
@@ -833,7 +801,7 @@ class _WeeklySummaryPageState extends State<WeeklySummaryPage> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(15, 10, 15, 12),
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: Color(0xFFE8F8FC),
             border: Border(
               top: BorderSide(color: weeklyBorder),
             ),

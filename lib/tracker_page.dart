@@ -197,7 +197,7 @@ class _TrackerPageState extends State<TrackerPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
         elevation: 0,
         surfaceTintColor: Colors.white,
         leading: IconButton(
@@ -256,7 +256,7 @@ class _TrackerPageState extends State<TrackerPage> {
               ...schedules.map(_buildScheduleCard),
               const SizedBox(height: 18),
               const Text(
-                'Informasi Konsumsi',
+                'Informasi Lainnya',
                 style: TextStyle(
                   color: trackerDark,
                   fontSize: 15,
@@ -284,7 +284,7 @@ class _TrackerPageState extends State<TrackerPage> {
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Tambah Obat'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: trackerBlue,
+                    backgroundColor: Colors.white,
                     side: const BorderSide(color: trackerBlue),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(7),
@@ -333,7 +333,7 @@ class _TrackerPageState extends State<TrackerPage> {
               },
               child: const Text(
                 'Hari Ini',
-                style: TextStyle(color: trackerBlue),
+                style: TextStyle(color: trackerDark),
               ),
             ),
             IconButton(

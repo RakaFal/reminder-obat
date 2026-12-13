@@ -7,6 +7,13 @@ import 'barrier_pattern_page.dart';
 const Color historyBlue = Color(0xFF399BE8);
 const Color historyDark = Color(0xFF35464B);
 const Color historyGrey = Color(0xFF929B9E);
+const Color historyGreen = Color(0xFF27865C);
+const Color historyGreenBg = Color(0xFFE7F5ED);
+const Color historyYellow = Color(0xFFFFD65A);
+const Color historyYellowText = Color(0xFF967000);
+const Color historyYellowBg = Color(0xFFFFF4D6);
+const Color historyBlueBg = Color(0xFFE7F3FC);
+const Color historyPageBg = Color(0xFFF8FAFC);
 
 class MedicineHistoryPage extends StatefulWidget {
   final List<MedicineModel> medicines;
@@ -256,6 +263,11 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   int get unrecorded =>
       dueSchedules.where((item) => item.status == 'Belum dicatat').length;
 
+  int get scheduled =>
+      periodSchedules.where((item) => item.status == 'Terjadwal').length;
+
+  int get pendingTotal => dueSchedules.length - completed;
+
   void _changePeriod(int direction) {
     setState(() {
       isLoadingRecords = true;
@@ -311,89 +323,88 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
 
   Widget _buildPeriodHeader() {
     final title = calendarView
-        ? months[visibleMonth.month - 1] + ' ${visibleMonth.year}'
-        : '${formatShortDate(weekStart)} – '
-            '${formatShortDate(weekEnd)} '
-            '${weekEnd.year}';
+        ? '${months[visibleMonth.month - 1]} ${visibleMonth.year}'
+        : '${formatShortDate(weekStart)} – ${formatDate(weekEnd)}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text(
+          'Pantau catatan konsumsi obat berdasarkan minggu atau kalender.',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: historyGrey,
+          ),
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
-            const Expanded(
-              child: Text(
-                'Minggu Kalender',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: historyDark,
-                  fontWeight: FontWeight.w600,
-                ),
+            Expanded(
+              child: _viewButton(
+                'Mingguan',
+                !calendarView,
+                () => _selectView(false),
               ),
             ),
-            _viewButton(
-              'Mingguan',
-              !calendarView,
-              () => _selectView(false),
-            ),
-            const SizedBox(width: 5),
-            _viewButton(
-              'Kalender',
-              calendarView,
-              () => _selectView(true),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _viewButton(
+                'Kalender',
+                calendarView,
+                () => _selectView(true),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 12),
         Row(
           children: [
-            IconButton(
-              onPressed: () => _changePeriod(-1),
-              icon: const Icon(Icons.chevron_left),
-              color: historyGrey,
-              visualDensity: VisualDensity.compact,
-            ),
+            _periodArrow(Icons.chevron_left, () => _changePeriod(-1)),
             Expanded(
               child: Center(
                 child: Text(
                   title,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                     color: historyDark,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-            IconButton(
-              onPressed: () => _changePeriod(1),
-              icon: const Icon(Icons.chevron_right),
-              color: historyGrey,
-              visualDensity: VisualDensity.compact,
-            ),
+            _periodArrow(Icons.chevron_right, () => _changePeriod(1)),
           ],
         ),
       ],
     );
   }
 
-  Widget _viewButton(
-    String title,
-    bool selected,
-    VoidCallback onTap,
-  ) {
-    return GestureDetector(
+  Widget _periodArrow(IconData icon, VoidCallback onTap) {
+    return IconButton(
+      onPressed: onTap,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      padding: EdgeInsets.zero,
+      icon: Icon(icon, size: 23, color: historyGrey),
+    );
+  }
+
+  Widget _viewButton(String title, bool selected, VoidCallback onTap) {
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 6,
-        ),
+        width: double.infinity,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFEAF3FF) : Colors.white,
-          borderRadius: BorderRadius.circular(7),
+          color: selected ? historyBlueBg : Colors.white,
+          borderRadius: BorderRadius.circular(9),
           border: Border.all(
             color: selected ? historyBlue : const Color(0xFFE5E9EC),
+            width: selected ? 1.2 : 1,
           ),
         ),
         child: Text(
@@ -408,118 +419,127 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     );
   }
 
-  // RINGKASAN
+  // RINGKASAN PERIODE - mengikuti kartu Ringkasan Konsumsi pada Tracker.
 
   Widget _buildSummary() {
-    final total = dueSchedules.length;
+    final total = periodSchedules.length;
+    final pending = pendingTotal;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFE9EDF0),
-        ),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '$completed',
-                style: const TextStyle(
-                  fontSize: 22,
-                  color: historyDark,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                ' dari $total',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: historyGrey,
-                ),
-              ),
-            ],
-          ),
           const Text(
-            'jadwal tercatat sudah diminum',
+            'Ringkasan Konsumsi',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
               color: historyDark,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            calendarView
-                ? 'Jadwal bulan ini yang waktunya sudah tiba'
-                : 'Jadwal minggu ini yang waktunya sudah tiba',
-            style: const TextStyle(
-              fontSize: 10,
-              color: historyGrey,
-            ),
-          ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
+          Row(
             children: [
-              _summaryItem(
-                Icons.check_circle_outline,
-                'Sudah diminum',
-                completed,
-                Colors.green,
+              Expanded(
+                child: _summaryItem(
+                  Icons.check_circle,
+                  'Sudah dikonsumsi',
+                  completed,
+                  historyGreen,
+                  historyGreenBg,
+                ),
               ),
-              _summaryItem(
-                Icons.remove_circle_outline,
-                'Belum diminum',
-                notTaken,
-                historyGrey,
+              const SizedBox(width: 7),
+              Expanded(
+                child: _summaryItem(
+                  Icons.remove_circle,
+                  'Belum dikonsumsi',
+                  pending,
+                  historyYellowText,
+                  historyYellowBg,
+                ),
               ),
-              _summaryItem(
-                Icons.warning_amber_outlined,
-                'Tidak tersedia',
-                unavailable,
-                Colors.orange,
-              ),
-              _summaryItem(
-                Icons.circle_outlined,
-                'Belum dicatat',
-                unrecorded,
-                historyGrey,
+              const SizedBox(width: 7),
+              Expanded(
+                child: _summaryItem(
+                  Icons.access_time,
+                  'Dijadwalkan',
+                  scheduled,
+                  historyBlue,
+                  historyBlueBg,
+                ),
               ),
             ],
           ),
-          if (total > 0) ...[
-            const SizedBox(height: 13),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              height: 7,
+              child: Row(
+                children: [
+                  if (total > 0 && completed > 0)
+                    Expanded(
+                        flex: completed, child: Container(color: historyGreen)),
+                  if (total > 0 && pending > 0)
+                    Expanded(
+                        flex: pending, child: Container(color: historyYellow)),
+                  if (total > 0 && scheduled > 0)
+                    Expanded(
+                        flex: scheduled, child: Container(color: historyBlue)),
+                  if (total == 0)
+                    Expanded(child: Container(color: const Color(0xFFE8ECEF))),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(
+            '$total jadwal konsumsi',
+            style: const TextStyle(
+              fontSize: 12,
+              color: historyGrey,
+            ),
+          ),
+          if (unrecorded > 0 || unavailable > 0) ...[
+            const SizedBox(height: 10),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF8E9),
-                borderRadius: BorderRadius.circular(8),
+                color: historyBlueBg,
+                borderRadius: BorderRadius.circular(9),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Colors.orange,
-                    size: 16,
-                  ),
-                  SizedBox(width: 8),
+                  const Icon(Icons.info_outline, color: historyBlue, size: 17),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Sebagian jadwal belum dicatat, sehingga '
-                      'ringkasan ini belum menggambarkan '
-                      'seluruh periode.',
-                      style: TextStyle(
+                      [
+                        if (unrecorded > 0) '$unrecorded jadwal belum dicatat',
+                        if (unavailable > 0)
+                          '$unavailable jadwal obat tidak tersedia',
+                      ].join(' · '),
+                      style: const TextStyle(
                         fontSize: 10,
+                        height: 1.4,
                         color: historyDark,
-                        height: 1.5,
                       ),
                     ),
                   ),
@@ -537,28 +557,38 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     String label,
     int value,
     Color color,
+    Color background,
   ) {
-    return SizedBox(
-      width: 142,
-      child: Row(
+    return Container(
+      constraints: const BoxConstraints(minHeight: 112),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9,
-                color: historyDark,
-              ),
-            ),
-          ),
+          Icon(icon, size: 19, color: color),
+          const SizedBox(height: 7),
           Text(
             '$value',
-            style: const TextStyle(
-              fontSize: 10,
-              color: historyDark,
-              fontWeight: FontWeight.bold,
+            style: TextStyle(
+              fontSize: 22,
+              height: 1,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: TextStyle(
+              fontSize: 9,
+              height: 1.2,
+              color: color,
             ),
           ),
         ],
@@ -657,14 +687,42 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Tidak ada jadwal obat.',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: historyGrey,
-                ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 13,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: const Color(0xFFF0F0F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.025),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.event_available_outlined,
+                    size: 16,
+                    color: historyGrey,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Tidak ada jadwal obat.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: historyGrey,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             )
           else
@@ -672,9 +730,14 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(
-                  color: const Color(0xFFE9EDF0),
-                ),
+                border: Border.all(color: const Color(0xFFF0F0F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.025),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Column(
                 children: List.generate(items.length, (index) {
@@ -728,7 +791,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: 11,
-        vertical: 12,
+        vertical: 9,
       ),
       child: Row(
         children: [
@@ -762,11 +825,11 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   Color _statusColor(String status) {
     switch (status) {
       case 'Sudah diminum':
-        return Colors.green;
+        return historyGreen;
       case 'Belum diminum':
-        return Colors.orange;
+        return historyYellowText;
       case 'Tidak tersedia':
-        return Colors.red;
+        return historyBlue;
       case 'Terjadwal':
         return historyBlue;
       default:
@@ -775,13 +838,16 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   }
 
   Widget _statusChip(String status, Color color) {
+    final label = status == 'Terjadwal' ? 'Dijadwalkan' : status;
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: 7,
         vertical: 5,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
+        color: (status == 'Belum diminum' ? historyYellow : color)
+            .withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -802,7 +868,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
           ),
           const SizedBox(width: 4),
           Text(
-            status,
+            label,
             style: TextStyle(
               fontSize: 9,
               color: color,
@@ -829,87 +895,123 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: weekdays.map((day) {
-            return Expanded(
-              child: Center(
-                child: Text(
-                  day,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: historyGrey,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(10, 13, 10, 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: const Color(0xFFF0F0F0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.025),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
               ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 10),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: dates.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 7,
-            childAspectRatio: 0.85,
+            ],
           ),
-          itemBuilder: (context, index) {
-            final date = dates[index];
-
-            final sameMonth = date.month == visibleMonth.month &&
-                date.year == visibleMonth.year;
-
-            final selected = DateUtils.isSameDay(date, selectedDate);
-
-            final items = schedulesForDate(date);
-
-            return GestureDetector(
-              onTap: sameMonth
-                  ? () {
-                      setState(() {
-                        selectedDate = date;
-                      });
-                    }
-                  : null,
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: selected ? historyBlue : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '${date.day}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: !sameMonth
-                            ? const Color(0xFFD5DADD)
-                            : selected
-                                ? Colors.white
-                                : historyDark,
+          child: Column(
+            children: [
+              Row(
+                children: weekdays.map((day) {
+                  return Expanded(
+                    child: Center(
+                      child: Text(
+                        day,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: historyGrey,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    if (items.isNotEmpty)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: selected ? Colors.white : historyBlue,
-                        ),
-                      )
-                    else
-                      const SizedBox(height: 5),
-                  ],
-                ),
+                  );
+                }).toList(),
               ),
-            );
-          },
+              const SizedBox(height: 10),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: dates.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  childAspectRatio: 0.85,
+                ),
+                itemBuilder: (context, index) {
+                  final date = dates[index];
+
+                  final sameMonth = date.month == visibleMonth.month &&
+                      date.year == visibleMonth.year;
+
+                  final selected = DateUtils.isSameDay(date, selectedDate);
+
+                  final items = schedulesForDate(date);
+                  final hasCompleted = items.any((item) =>
+                      item.status == 'Sudah diminum' ||
+                      item.status == 'Sudah dikonsumsi');
+                  final hasPending = items.any((item) =>
+                      item.status == 'Belum diminum' ||
+                      item.status == 'Tidak tersedia' ||
+                      item.status == 'Belum dicatat');
+                  final hasScheduled =
+                      items.any((item) => item.status == 'Terjadwal');
+                  final indicatorColor = hasCompleted
+                      ? historyGreen
+                      : hasPending
+                          ? historyYellowText
+                          : hasScheduled
+                              ? historyBlue
+                              : historyGrey;
+
+                  return GestureDetector(
+                    onTap: sameMonth
+                        ? () {
+                            setState(() {
+                              selectedDate = date;
+                            });
+                          }
+                        : null,
+                    child: Container(
+                      margin: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: selected ? historyBlue : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${date.day}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: !sameMonth
+                                  ? const Color(0xFFD5DADD)
+                                  : selected
+                                      ? Colors.white
+                                      : historyDark,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          if (items.isNotEmpty)
+                            Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: selected ? Colors.white : indicatorColor,
+                              ),
+                            )
+                          else
+                            const SizedBox(height: 5),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 15),
         _buildLegend(),
@@ -970,6 +1072,16 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
       ),
       child: Column(
         children: [
+          const SizedBox(height: 18),
+          const Text(
+            'Informasi Lainnya',
+            style: TextStyle(
+              color: historyDark,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
           _relatedItem(
             Icons.assignment_outlined,
             'Ringkasan Mingguan',
@@ -998,7 +1110,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
       leading: Icon(
         icon,
         color: historyBlue,
-        size: 21,
+        size: 19,
       ),
       title: Text(
         title,
@@ -1072,9 +1184,9 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
         surfaceTintColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -1095,7 +1207,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(15, 14, 15, 25),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 25),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1117,7 +1229,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
                 ),
               const SizedBox(height: 12),
               _buildSummary(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               if (widget.medicines.isEmpty)
                 _buildEmptyState()
               else if (calendarView)
