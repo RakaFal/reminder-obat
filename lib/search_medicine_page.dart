@@ -72,7 +72,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFE8F8FC),
       body: SafeArea(
         child: Column(
           children: [
@@ -131,7 +131,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
         22,
       ),
       decoration: const BoxDecoration(
-        color: Color(0xFFEBF1FF),
+        color: Color(0xFFE8F8FC),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,7 +176,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: const Color(0xFFD5DADD),
+                color: Colors.white,
               ),
             ),
             child: TextField(
@@ -295,7 +295,8 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
         width: double.infinity,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: const Color(0xFFF7F9FC),
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFFE8EDF0)),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Text(
@@ -323,6 +324,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
+            color: Colors.white,
             border: Border.all(
               color: const Color(0xFFE8EDF0),
             ),
@@ -403,6 +405,7 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
         ),
         style: OutlinedButton.styleFrom(
           foregroundColor: searchBlue,
+          backgroundColor: Colors.white,
           side: const BorderSide(
             color: searchBlue,
             width: 1,
@@ -445,25 +448,8 @@ class _SearchMedicinePageState extends State<SearchMedicinePage> {
       Navigator.pop<MedicineModel>(context, result);
     }
   }
-
-  Future<void> _openAddMedicine([
-    _MedicineCatalogItem? selected,
-  ]) async {
-    final result = await Navigator.push<MedicineModel>(
-      context,
-      MaterialPageRoute<MedicineModel>(
-        builder: (context) => AddMedicineDetailPage(
-          initialName: selected?.name ?? '',
-          initialStrength: selected?.description ?? '',
-        ),
-      ),
-    );
-
-    if (result != null && mounted) {
-      Navigator.pop<MedicineModel>(context, result);
-    }
-  }
-} // PENUTUP _SearchMedicinePageState
+}
+// PENUTUP _SearchMedicinePageState
 
 // MODEL KATALOG OBAT
 class _MedicineCatalogItem {

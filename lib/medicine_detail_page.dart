@@ -571,10 +571,10 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
+        surfaceTintColor: const Color(0xFFE8F8FC),
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
@@ -660,10 +660,10 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(15, 12, 15, 15),
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: Color(0xFFE8F8FC),
             border: Border(
               top: BorderSide(
-                color: Color(0xFFE9EDF0),
+                color: Color(0xFFE8F8FC),
               ),
             ),
           ),
@@ -688,6 +688,7 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
                       child: OutlinedButton(
                         onPressed: _editMedicine,
                         style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
                           foregroundColor: detailBlue,
                           side: const BorderSide(
                             color: detailBlue,
@@ -709,23 +710,24 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
                   Expanded(
                     child: SizedBox(
                       height: 48,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          _showComingSoon(
-                            context,
-                            'Atur Pengingat',
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: detailBlue,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
+                      child: OutlinedButton.icon(
+                        onPressed: _deleteMedicine,
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFFD64545),
+                          side: const BorderSide(
+                            color: Color(0xFFD64545),
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text(
-                          'Atur Pengingat',
+                        label: const Text(
+                          'Hapus Obat',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                           ),
@@ -734,21 +736,6 @@ class _MedicineDetailPageState extends State<MedicineDetailPage> {
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: _deleteMedicine,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  color: Colors.red,
-                ),
-                label: const Text(
-                  'Hapus Obat',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ),
             ],
           ),

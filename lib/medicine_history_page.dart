@@ -1197,7 +1197,7 @@ class _MedicineHistoryPageState extends State<MedicineHistoryPage> {
           ),
         ),
         title: const Text(
-          'Riwayat Minum Obat',
+          'Riwayat Konsumsi Obat',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w600,

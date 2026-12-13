@@ -71,24 +71,24 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
     }
   }
 
-  String doseQuantity = '3';
-  String doseUnit = 'semprotan';
+  String doseQuantity = '1';
+  String doseUnit = 'tablet';
 
   DateTime? startDate = DateUtils.dateOnly(DateTime.now());
   DateTime? endDate;
   bool ongoing = true;
 
-  int frequency = 5;
+  int frequency = 1;
 
-  String? selectedRule = 'Tulis sendiri';
-  final ruleController = TextEditingController(text: 'hmm');
+  String? selectedRule = 'Sebelum makan';
+  final ruleController = TextEditingController();
 
   bool reminderEnabled = true;
 
-  List<TimeOfDay?> schedules = List.filled(5, null);
+  List<TimeOfDay?> schedules = List.filled(1, null);
 
   List<String> reminderModes = List.filled(
-    5,
+    1,
     'Tepat waktu',
   );
 
@@ -176,11 +176,11 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFE8F8FC),
         elevation: 0,
-        surfaceTintColor: Colors.white,
+        surfaceTintColor: const Color(0xFFE8F8FC),
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
           icon: const Icon(
@@ -257,7 +257,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
         top: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(15, 10, 15, 12),
-          color: Colors.white,
+          color: const Color(0xFFE8F8FC),
           child: SizedBox(
             height: 49,
             width: double.infinity,
@@ -382,7 +382,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFE5F3FF),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(11),
       ),
       child: const Row(
@@ -1041,7 +1041,7 @@ class _AddMedicineDetailPageState extends State<AddMedicineDetailPage> {
                         maxLength: 160,
                         maxLines: 3,
                         decoration: _inputDecoration(
-                          'Tuliskan aturan minum',
+                          'Tulis disini',
                         ),
                       ),
                     ],
