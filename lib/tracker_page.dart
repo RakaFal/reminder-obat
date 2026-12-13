@@ -195,7 +195,7 @@ class _TrackerPageState extends State<TrackerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFE8F8FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -232,7 +232,7 @@ class _TrackerPageState extends State<TrackerPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Catat obat yang pernah Anda konsumsi dan buat pengingat.',
+                'Catat obat yang pernah dikonsumsi dan pantau jadwal konsumsi obat Anda.',
                 style: TextStyle(
                   fontSize: 12,
                   color: trackerGrey,
@@ -255,8 +255,17 @@ class _TrackerPageState extends State<TrackerPage> {
               const SizedBox(height: 10),
               ...schedules.map(_buildScheduleCard),
               const SizedBox(height: 18),
+              const Text(
+                'Informasi Konsumsi',
+                style: TextStyle(
+                  color: trackerDark,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 10),
               _buildInformationMenu(),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
               const Text(
                 'Obat Saya',
                 style: TextStyle(
@@ -535,28 +544,42 @@ class _TrackerPageState extends State<TrackerPage> {
     int value,
     Color color,
   ) {
-    return Column(
-      children: [
-        Icon(icon, size: 21, color: color),
-        const SizedBox(height: 8),
-        Text(
-          '$value',
-          style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.bold,
-            color: color,
+    final background = color == trackerGreen
+        ? trackerGreenBg
+        : color == trackerYellow
+            ? trackerYellowBg
+            : trackerBlueBg;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(height: 5),
+          Text(
+            '$value',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 10,
-            color: trackerDark,
+          const SizedBox(height: 3),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 9,
+              color: color == trackerYellow ? const Color(0xFF8A6500) : color,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -599,29 +622,43 @@ class _TrackerPageState extends State<TrackerPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    schedule.name,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: trackerDark,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    schedule.dose,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: trackerMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    schedule.detail,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: trackerDark,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _medicinePillIcon(schedule.status),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              schedule.name,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: trackerDark,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              schedule.dose,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: trackerMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              schedule.detail,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: trackerDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -798,6 +835,8 @@ class _TrackerPageState extends State<TrackerPage> {
       name: schedule.name,
       time: schedule.time,
       scheduledDate: selectedDate,
+      dosage: schedule.dose,
+      preparation: schedule.detail,
     );
 
     if (!mounted || !saved) return;
@@ -913,6 +952,19 @@ class _TrackerPageState extends State<TrackerPage> {
                 color: Colors.transparent,
                 child: ListTile(
                   dense: true,
+                  leading: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: trackerBlueBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.medication_outlined,
+                      color: trackerBlue,
+                      size: 17,
+                    ),
+                  ),
                   title: Text(
                     medicine.name,
                     style: const TextStyle(
@@ -1317,6 +1369,33 @@ class _MedicineItem {
   final MedicineModel data;
 }
 
+Widget _medicinePillIcon(String status) {
+  final color = status == 'Sudah dikonsumsi'
+      ? trackerGreen
+      : status == 'Belum dikonsumsi'
+          ? const Color(0xFF967000)
+          : trackerBlue;
+  final background = status == 'Sudah dikonsumsi'
+      ? trackerGreenBg
+      : status == 'Belum dikonsumsi'
+          ? trackerYellowBg
+          : trackerBlueBg;
+
+  return Container(
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Icon(
+      Icons.medication_outlined,
+      size: 18,
+      color: color,
+    ),
+  );
+}
+
 Future<bool> recordMedicineIntake({
   required BuildContext context,
   required int medicineId,
@@ -1325,6 +1404,8 @@ Future<bool> recordMedicineIntake({
   required String name,
   required String time,
   required DateTime scheduledDate,
+  String dosage = '',
+  String preparation = '',
 }) async {
   final result = await showModalBottomSheet<String>(
     context: context,
@@ -1390,51 +1471,61 @@ Future<bool> recordMedicineIntake({
 
               const SizedBox(height: 5),
 
-              // Informasi obat
+              // Informasi obat dengan ikon kapsul sesuai desain Tracker.
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   border: Border.all(color: trackerDivider),
                   borderRadius: BorderRadius.circular(15),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      '${DateUtils.isSameDay(scheduledDate, DateTime.now()) ? 'Hari ini' : '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}'} · $time',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: trackerGrey,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: trackerDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Detail obat dan sediaan',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: trackerMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Sesuai petunjuk penggunaan obat',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: trackerDark,
+                    _medicinePillIcon('Dijadwalkan'),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${DateUtils.isSameDay(scheduledDate, DateTime.now()) ? 'Hari ini' : '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}'} · $time',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: trackerGrey,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: trackerDark,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            preparation.isNotEmpty
+                                ? preparation
+                                : 'Detail obat dan sediaan',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: trackerMuted,
+                            ),
+                          ),
+                          if (dosage.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              dosage,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: trackerDark,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
@@ -1558,7 +1649,17 @@ Future<bool> recordMedicineIntake({
       }
     }
 
-    if (context.mounted) {
+    if (context.mounted && selectedReason != null) {
+      await _showBarrierSupportSheet(
+        context: context,
+        reason: selectedReason,
+        medicineName: name,
+        time: time,
+        scheduledDate: scheduledDay,
+        dosage: dosage,
+        preparation: preparation,
+      );
+    } else if (context.mounted) {
       _showIntakeMessage(
         context,
         'Catatan konsumsi berhasil disimpan.',
@@ -1576,6 +1677,450 @@ Future<bool> recordMedicineIntake({
 
     return false;
   }
+}
+
+Future<void> _showBarrierSupportSheet({
+  required BuildContext context,
+  required String reason,
+  required String medicineName,
+  required String time,
+  required DateTime scheduledDate,
+  required String dosage,
+  required String preparation,
+}) async {
+  final support = _barrierSupportContent[reason];
+  if (support == null || !context.mounted) return;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.white,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1D7DA),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Dukungan untuk Anda',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: trackerDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close, size: 21, color: trackerDark),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              _supportMedicineCard(
+                medicineName: medicineName,
+                time: time,
+                scheduledDate: scheduledDate,
+                dosage: dosage,
+                preparation: preparation,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                support.title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: trackerDark,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                support.description,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: trackerMuted,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: trackerBlueBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      color: trackerBlue,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Belum dikonsumsi · $reason. Catatan tersimpan.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: trackerDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1, color: trackerDivider),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    if (support.informationTitle != null) {
+                      _showBarrierInformation(
+                        context: context,
+                        reason: reason,
+                      );
+                    } else if (reason == 'Lupa') {
+                      _showReminderTimePicker(context);
+                    } else {
+                      _showIntakeMessage(
+                          context, 'Catatan konsumsi tetap tersimpan.');
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: trackerBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    support.actionLabel,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: Text(
+                    support.secondaryLabel,
+                    style: const TextStyle(
+                      color: trackerBlue,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _supportMedicineCard({
+  required String medicineName,
+  required String time,
+  required DateTime scheduledDate,
+  required String dosage,
+  required String preparation,
+}) {
+  final dateLabel = DateUtils.isSameDay(scheduledDate, DateTime.now())
+      ? 'Hari ini'
+      : '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}';
+
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: trackerDivider),
+      borderRadius: BorderRadius.circular(15),
+    ),
+    child: Row(
+      children: [
+        _medicinePillIcon('Dijadwalkan'),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$dateLabel · $time',
+                style: const TextStyle(fontSize: 12, color: trackerGrey),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                medicineName,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: trackerDark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                preparation.isNotEmpty
+                    ? preparation
+                    : 'Detail obat dan sediaan',
+                style: const TextStyle(fontSize: 11, color: trackerMuted),
+              ),
+              if (dosage.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  dosage,
+                  style: const TextStyle(fontSize: 12, color: trackerDark),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _BarrierSupportContent {
+  const _BarrierSupportContent({
+    required this.title,
+    required this.description,
+    required this.actionLabel,
+    required this.secondaryLabel,
+    this.informationTitle,
+    this.informationBody,
+  });
+
+  final String title;
+  final String description;
+  final String actionLabel;
+  final String secondaryLabel;
+  final String? informationTitle;
+  final String? informationBody;
+}
+
+const Map<String, _BarrierSupportContent> _barrierSupportContent = {
+  'Lupa': _BarrierSupportContent(
+    title: 'Sesuaikan pengingat dengan rutinitas',
+    description: 'Atur waktu notifikasi tanpa mengubah jadwal minum obat.',
+    actionLabel: 'Atur Pengingat',
+    secondaryLabel: 'Nanti saja',
+  ),
+  'Khawatir atau mengalami efek samping': _BarrierSupportContent(
+    title: 'Bicarakan kekhawatiran tentang efek samping',
+    description:
+        'Kenali informasi obat dan catat hal yang ingin Anda konsultasikan dengan tenaga kesehatan.',
+    actionLabel: 'Lihat Informasi Efek Samping',
+    secondaryLabel: 'Nanti saja',
+    informationTitle: 'Membicarakan efek samping',
+    informationBody:
+        'Jika mengalami keluhan setelah menggunakan obat, catat gejala, kapan mulai dirasakan, dan sampaikan kepada dokter atau apoteker. Jangan menghentikan atau mengubah dosis obat tanpa berkonsultasi, kecuali jika mengalami tanda reaksi berat yang memerlukan pertolongan medis segera.',
+  ),
+  'Merasa obat tidak diperlukan': _BarrierSupportContent(
+    title: 'Kenali tujuan pengobatan',
+    description:
+        'Memahami tujuan obat dapat membantu Anda berdiskusi tentang manfaat pengobatan.',
+    actionLabel: 'Pelajari Lebih Lanjut',
+    secondaryLabel: 'Nanti saja',
+    informationTitle: 'Memahami tujuan pengobatan',
+    informationBody:
+        'Setiap obat memiliki tujuan penggunaan yang berbeda. Tanyakan kepada dokter atau apoteker mengenai manfaat, lama penggunaan, dan risiko jika obat dihentikan. Jangan menghentikan pengobatan yang diresepkan tanpa berkonsultasi.',
+  ),
+  'Kurang memahami cara minum obat': _BarrierSupportContent(
+    title: 'Temukan petunjuk penggunaan obat',
+    description:
+        'Periksa kembali aturan pakai, dosis, dan waktu penggunaan obat.',
+    actionLabel: 'Lihat Informasi Obat',
+    secondaryLabel: 'Nanti saja',
+    informationTitle: 'Membaca petunjuk obat',
+    informationBody:
+        'Periksa nama obat, dosis, frekuensi, waktu penggunaan, dan petunjuk sebelum atau sesudah makan pada etiket atau kemasan. Jika ada bagian yang belum jelas, mintalah penjelasan dokter atau apoteker sebelum menggunakan obat.',
+  ),
+  'Merasa sudah membaik': _BarrierSupportContent(
+    title: 'Diskusikan saat Anda merasa membaik',
+    description:
+        'Kondisi yang membaik belum tentu berarti pengobatan sudah boleh dihentikan.',
+    actionLabel: 'Pelajari Lebih Lanjut',
+    secondaryLabel: 'Nanti saja',
+    informationTitle: 'Merasa lebih baik saat menjalani pengobatan',
+    informationBody:
+        'Tetap ikuti aturan penggunaan obat sesuai anjuran. Beberapa pengobatan perlu diselesaikan meskipun gejala sudah berkurang. Diskusikan dengan dokter atau apoteker sebelum menghentikan atau mengubah dosis.',
+  ),
+  'Obat tidak tersedia atau sulit diperoleh': _BarrierSupportContent(
+    title: 'Cari bantuan untuk memperoleh obat',
+    description:
+        'Jika obat sulit diperoleh, tenaga kesehatan atau fasilitas pelayanan kesehatan dapat membantu menjelaskan pilihan yang sesuai.',
+    actionLabel: 'Lihat Informasi Akses Obat',
+    secondaryLabel: 'Nanti saja',
+    informationTitle: 'Mencari informasi akses obat',
+    informationBody:
+        'Hubungi fasilitas kesehatan, apotek, atau tenaga kesehatan yang memberikan resep untuk menanyakan ketersediaan obat dan alternatif yang sesuai. Jangan mengganti jenis atau dosis obat sendiri.',
+  ),
+  'Alasan lainnya': _BarrierSupportContent(
+    title: 'Terima kasih sudah mencatat',
+    description:
+        'Catatan ini membantu Anda memantau konsumsi obat dan mengenali kendala selama pengobatan.',
+    actionLabel: 'Selesai',
+    secondaryLabel: 'Tutup',
+  ),
+};
+
+Future<void> _showBarrierInformation({
+  required BuildContext context,
+  required String reason,
+}) async {
+  final support = _barrierSupportContent[reason];
+  if (support == null || support.informationTitle == null || !context.mounted)
+    return;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.white,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD1D7DA),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Informasi Pengobatan',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: trackerDark,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  icon: const Icon(Icons.close, color: trackerDark),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              support.informationTitle!,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: trackerDark,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: trackerBlueBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                support.informationBody!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: trackerDark,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: trackerBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+                child: const Text('Kembali ke Tracker'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _showReminderTimePicker(BuildContext context) async {
+  if (!context.mounted) return;
+  final selectedTime = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.now(),
+    helpText: 'Pilih waktu pengingat',
+    cancelText: 'Batal',
+    confirmText: 'Pilih',
+  );
+  if (!context.mounted || selectedTime == null) return;
+
+  // TODO: Hubungkan selectedTime ke penyimpanan preferensi dan
+  // NotificationService tanpa mengubah jadwal konsumsi obat.
+  _showIntakeMessage(
+    context,
+    'Waktu pengingat ${selectedTime.format(context)} dipilih. Pengaturan notifikasi perlu dihubungkan ke layanan pengingat.',
+  );
 }
 
 Future<String?> _chooseBarrierReason(
@@ -1609,14 +2154,14 @@ Future<String?> _chooseBarrierReason(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Apa kendalanya?',
+                'Apa yang membuat Anda belum mengonsumsi obat?',
                 style: TextStyle(
                   color: trackerDark,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               ...reasons.map(
                 (reason) => ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1770,51 +2315,58 @@ Widget _buildRecordedIntakeSheet({
 
           const SizedBox(height: 5),
 
-          // Informasi obat
+          // Informasi obat: ikon, nama, sediaan, dan dosis.
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 8,
-            ),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
               border: Border.all(color: trackerDivider),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  '${DateUtils.isSameDay(recordedAt, DateTime.now()) ? 'Hari ini' : '${recordedAt.day}/${recordedAt.month}/${recordedAt.year}'} · $time',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: trackerGrey,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: trackerDark,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  preparation,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: trackerMuted,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  dosage,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: trackerDark,
+                _medicinePillIcon(
+                    isTaken ? 'Sudah dikonsumsi' : 'Belum dikonsumsi'),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${DateUtils.isSameDay(recordedAt, DateTime.now()) ? 'Hari ini' : '${recordedAt.day}/${recordedAt.month}/${recordedAt.year}'} · $time',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: trackerGrey,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: trackerDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        preparation,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: trackerMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        dosage,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: trackerDark,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
